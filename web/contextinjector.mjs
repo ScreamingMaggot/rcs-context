@@ -2002,6 +2002,19 @@ export function appendFoldCheckpoint(session, {
   SELF_COMPACTION_IDS.add(compactionId)
   try {
     const startEvent = session.append('compaction/start', lifecycle)
+    // 【0.1.42 · 会话级锁死修复】start 已落盘后，后面任何一步抛错都必须补一条 error-end：
+    //   宿主 compaction-basic 的 assertCompactionInactive 见到未闭合 start 会抛
+    //   "compaction already in progress"，于是该会话此后每次原生压缩都失败、上下文一路涨到硬上限，
+    //   只能手改会话日志才能恢复。宿主自己的失败路径也是补 end({...lifecycle, error})。
+    let closed = false
+    const closeWithError = (err) => {
+      if (closed) return
+      closed = true
+      try {
+        session.append('compaction/end', { ...lifecycle, error: String(err?.message ?? err ?? 'fold-failed').slice(0, 300) })
+      } catch { /* best-effort：补不上也不能再抛 */ }
+    }
+    try {
     const shadowedTokenCount = Math.max(1, Math.ceil((Number(shadowedBytes) > 0 ? Number(shadowedBytes) : text.length) / 4))
     const summary = summaryText ?? `规则折叠 ${seqs.length} 条历史（原文保留在会话日志，模型使用规则转录）。`
     const summaryEvent = session.append('compaction/summary', {
@@ -2024,6 +2037,7 @@ export function appendFoldCheckpoint(session, {
       sourceEventSeqs: [startEvent.seq, summaryEvent.seq, ...seqs],
     })
     const endEvent = session.append('compaction/end', lifecycle)
+    closed = true
     return {
       compactionId,
       turn: lifecycleTurn,
@@ -2033,6 +2047,10 @@ export function appendFoldCheckpoint(session, {
       endSeq: endEvent.seq,
       shadowedSeqs: seqs,
       shadowedTokenCount,
+    }
+    } catch (err) {
+      closeWithError(err)
+      throw err
     }
   } finally {
     SELF_COMPACTION_IDS.delete(compactionId)

@@ -52,7 +52,8 @@ check('① 命令逐字保留（含引号与端口号）', r1.t.includes('python
   f1.find((x) => x.startsWith('cmd=')))
 check('① exit=0 与 out_n = 正文字符数（实测 32，不是行数 3）',
   f1.includes('exit=0') && f1.includes('out_n=' + out.length), f1.filter((x) => x.startsWith('exit') || x.startsWith('out_n')).join(' '))
-check('① head/tail 保留首尾行（中间可省）', r1.t.includes('line1 ok') && r1.t.includes('line3 tail'))
+// 0.1.42：短输出（≤ head+tail 容量）只发一份 out=，不再把整段写两遍。
+check('① 短输出发一份 out=，首尾行都在', /out=/.test(r1.t) && r1.t.includes('line1 ok') && r1.t.includes('line3 tail') && !/head=/.test(r1.t), r1.t)
 check('① tool 列写的是域（shell）且可解析', f1[0] === 'shell', f1[0])
 
 const big = Array.from({ length: 400 }, (_, i) => `row ${i} ${'x'.repeat(20)}`).join('\n')

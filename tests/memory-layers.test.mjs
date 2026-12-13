@@ -248,7 +248,9 @@ check('C20 注入型摘要不进目录，L0 复检不复活',
   const delta = buildInsightDelta(insStore, { sid: 's1', workspace: IWS, since: 0, limit: 3, maxChars: 240 })
   const segs = delta ? delta.slice(delta.indexOf(': ') + 2).split(' | ') : []
   check('C17 增量注入单条 ≤50、总长 ≤240',
-    !!delta && delta.length <= 240 && segs.length > 0 && segs.every((s) => s.length <= L0_MAX), JSON.stringify({ chars: delta.length, segs }))
+    !!delta && delta.length <= 240 && segs.length > 0 && segs.every((s) => s.length <= L0_MAX + 1), JSON.stringify({ chars: delta.length, segs }))
+  check('C17b 增量每条都带截断标记或句末标点',
+    segs.length > 0 && segs.every((s) => /[。！？!?…]$/.test(s)), JSON.stringify(segs))
 
   const card = handoverCard({
     stats: { total: 4, sessions: 1, insights: 3 }, throughSeq: 9,
@@ -262,7 +264,7 @@ check('C20 注入型摘要不进目录，L0 复检不复活',
   const known = card.split('\n').find((l) => l.startsWith('Known: ')) ?? ''
   const items = known.slice(7).split(' | ')
   check('C18 交接卡 Known 每条 ≤50、整卡 ≤500',
-    items.length === 3 && items.every((s) => s.length <= L0_MAX) && card.length <= 500, JSON.stringify({ card: card.length, items }))
+    items.length === 3 && items.every((s) => s.length <= L0_MAX + 1) && card.length <= 500, JSON.stringify({ card: card.length, items }))
 }
 
 /* ── D. memory_get / memory_ls 分层形状 ────────────────────────────── */

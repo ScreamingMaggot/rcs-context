@@ -425,7 +425,13 @@ function shellRule({ args, text, isError }) {
   const { head, tail, len } = headTail(text)
   pairs.push(pair('cmd', (args.cmd || args.command || args.arguments || '').slice(0, 80)),
     pair('exit', isError ? '!=0' : '0'), pair('out_n', len))
-  if (len > 0) pairs.push(pair('head', head), pair('tail', tail))
+  // 【0.1.42】短输出只发一份 out=：head/tail 各 200 字，当正文本身不超过 400 字时等于把整段
+  //   写两遍（实测 out_n≤400 的 6,357 条 pwsh 行，中位放大 3.37×，[T] 总字节的 62.9% 来自
+  //   head+tail）。大输出仍走 head/tail，信息量不变。
+  if (len > 0) {
+    if (len <= C.HEAD + C.TAIL) pairs.push(pair('out', String(text ?? '').trim()))
+    else pairs.push(pair('head', head), pair('tail', tail))
+  }
   if (len > C.TEE_BYTES) pairs.push(pair('tee', 'REQUIRED'))
   if (isError) v.push(errPair(pairs, firstLine(text)))
   return { status: isError ? 'FAIL' : 'OK', grade: 'P2', pairs, v }

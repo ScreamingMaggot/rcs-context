@@ -96,6 +96,20 @@ export function vacuumDatabase(db) {
   }
 }
 
+// FTS 段合并（0.1.42）：ingest 对每条记录都是 DELETE + INSERT，FTS5 只追加新段与墓碑，从不合并 ——
+//   实测本机三张表的 _data 合计 76.4 MB，optimize 后 45.7 MB（逻辑内容逐字不变），再 VACUUM 回收。
+//   12.9k 行约 5 s，所以只挂在 24h 保留策略里，绝不放 30s tick。
+export function optimizeFts(db) {
+  const done = []
+  for (const t of ['records_fts', 'records_fts_bi', 'records_fts_tri']) {
+    try {
+      db.exec(`INSERT INTO ${t}(${t}) VALUES('optimize')`)
+      done.push(t)
+    } catch { /* 表不存在（未启用该索引） */ }
+  }
+  return done
+}
+
 // 可观测性指标（0.1.56）：编译/检索/注入的成功率与命中率追踪
 const METRICS_FILE = join(STATE_DIR, '.memory', 'metrics.json')
 const metrics = {
@@ -4368,7 +4382,7 @@ export function handoverCard(h, { maxChars = 500, skipInsights = false } = {}) {
   }
   // catalogDigest 已经列了事实；卡片再列一遍会重复占预算（实测正好把 Details 挤掉）。
   if (!skipInsights && h.insights?.length) {
-    opt.push('Known: ' + h.insights.slice(0, 3).map((x) => clip(resolveLayer({ ...x, kind: 'insight' }, 'l0').text, L0_MAX)).join(' | '))
+    opt.push('Known: ' + h.insights.slice(0, 3).map((x) => tidyL0(clip(resolveLayer({ ...x, kind: 'insight' }, 'l0').text, L0_MAX))).join(' | '))
   }
   if (h.files?.length) {
     opt.push('Recent files: ' + h.files.slice(0, 3).map((f) => f.path).filter(Boolean).join(', '))
@@ -4474,7 +4488,7 @@ export function buildInsightDelta(store, { sid, workspace = null, since = 0, lim
   if (verifyPaths) rows = rows.filter((x) => summaryPathsCurrent(x.summary, { workspace }))
   if (!rows.length) return ''
   const text = 'Memory updated this session (untrusted background; current user wins): '
-    + rows.map((x) => clip(resolveLayer({ ...x, kind: 'insight' }, 'l0').text, L0_MAX)).join(' | ')
+    + rows.map((x) => tidyL0(clip(resolveLayer({ ...x, kind: 'insight' }, 'l0').text, L0_MAX))).join(' | ')
   return text.length > maxChars ? text.slice(0, maxChars - 1) + '…' : text
 }
 
@@ -4510,6 +4524,17 @@ export function injectQualityOk(text) {
   if ([...body].length < 10) return false
   if (/^[，、；：。的了和与及或]/.test(body)) return false
   return true
+}
+
+// L0 是硬 token 窗口，末尾常留下「…与」「…，」这类悬空连接词：读起来像半句话，又看不出是被截断的。
+// 统一去掉悬空符号并补一个省略号 —— 让每条注入都「要么是完整句，要么明确标着被截断」。
+// 预算几乎不变（最多 +1 字符），所以 catalog/delta/handover 的紧凑口径可以原样保留。
+export function tidyL0(text) {
+  const raw = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (!raw) return ''
+  const body = raw.replace(/[，、；：,;:]+$/, '')
+  if (!body) return ''
+  return /[。！？!?…]$/.test(body) ? body : body + '…'
 }
 
 // 查询条件化召回：目录只列 top-8，真实语料里很多事实落在目录之外；4B 又不会主动调工具。
@@ -4727,7 +4752,7 @@ export function catalogDigest(store, { sid, workspace = null, maxChars = 700, ve
     for (const x of ins) {
       const text = resolveLayer({ ...x, kind: 'insight' }, 'l0').text
       if (!text || isQuarantinedSummary(text)) continue
-      lines.push('- ' + clip(text, L0_MAX))
+      lines.push('- ' + tidyL0(clip(text, L0_MAX)))
     }
     if (lines.length) parts.push('Known facts:', ...lines)
     else parts.push('Stored insights are quarantined; raw facts are indexed and searchable.')
@@ -5706,6 +5731,9 @@ export default {
         store.setMetaRaw('recallUser:' + sid, uh)
         if (!hint) {
           recordRetrieval(false)
+          // 0.1.42：命中率的分母以前只涨分子 —— miss 分支从不记 injection，
+          // 于是 metrics 里的「注入命中率」冻结在 76.6%（hit 644 / total 841，miss 停在 197）。
+          recordInjection(false)
           return null
         }
         const all = [...new Set([...(Array.isArray(keys) ? keys : []), ...hint.keys])].slice(-50)
@@ -5934,20 +5962,33 @@ export default {
     //   只裁过程痕迹类事实（见 RETENTION_DEFAULTS），裁剪后顺手 VACUUM 把页还给磁盘。
     const tickRetention = (c) => {
       try {
+        if (disposed) return
         if (!retentionEnabled()) return
+        // 两条策略各自计时：裁剪 24h、FTS 合并 7 天。早先用同一个 24h 闸把 FTS 一起挡住，
+        // 于是「今天刚裁过」会让本该做的合并再等一天。
         const at = Number(store.getMetaRaw(RETENTION_META_KEY) ?? 0)
-        if (at > 0 && Date.now() - at < RETENTION_INTERVAL_MS) return
-        try { store.setMetaRaw(RETENTION_META_KEY, String(Date.now())) } catch { /* ignore */ }
-        const r = store.pruneLowValueFacts({ caps: retentionCaps(c) })
-        if (r.deleted > 0) {
-          console.log('[MEMORY] retention pruned ' + r.deleted + ' low-value records ' + JSON.stringify(r.kinds))
+        if (!at || Date.now() - at >= RETENTION_INTERVAL_MS) {
+          try { store.setMetaRaw(RETENTION_META_KEY, String(Date.now())) } catch { /* ignore */ }
+          const r = store.pruneLowValueFacts({ caps: retentionCaps(c) })
+          if (r.deleted > 0) {
+            console.log('[MEMORY] retention pruned ' + r.deleted + ' low-value records ' + JSON.stringify(r.kinds))
+          }
+        }
+        // FTS 段合并：7 天一次（实测 44.5 MB，逻辑内容不变）。裁剪后跑，顺带把墓碑也并掉。
+        const ftsAt = Number(store.getMetaRaw('ftsOptimizedAt') ?? 0)
+        if (!ftsAt || Date.now() - ftsAt >= 7 * 24 * 3600_000) {
+          const done = optimizeFts(store.db)
+          try { store.setMetaRaw('ftsOptimizedAt', String(Date.now())) } catch { /* ignore */ }
+          if (done.length) console.log('[MEMORY] fts optimized: ' + done.join(','))
         }
       } catch (err) {
-        console.error('[MEMORY] retention tick failed:', err?.message ?? err)
+        // 关停竞态（连接已关）不算故障，别在日志里制造假警报。
+        const msg = String(err?.message ?? err)
+        if (!/finalized|closed|not open/i.test(msg)) console.error('[MEMORY] retention tick failed:', msg)
       }
     }
     const tickAuto = async () => {
-      if (autoBusy) return
+      if (disposed || autoBusy) return
       autoBusy = true
       try {
         const c = controlNow()
@@ -5961,7 +6002,7 @@ export default {
     }
     let reqBusy = false
     const tickRequests = async () => {
-      if (reqBusy) return
+      if (disposed || reqBusy) return
       reqBusy = true
       try {
         let files = []
@@ -5989,7 +6030,7 @@ export default {
     }
     let janitorReqBusy = false
     const tickJanitorRequests = async () => {
-      if (janitorReqBusy) return
+      if (disposed || janitorReqBusy) return
       janitorReqBusy = true
       try {
         await processJanitorRequests({ store, llm: llmServiceOf(ctx), ctrl: controlNow(), trigger: 'manual' })
@@ -5998,16 +6039,21 @@ export default {
       } finally { janitorReqBusy = false }
     }
     const timers = []
+    // dispose 守卫：tick 是 async 的，dispose 清掉定时器时可能正好有一次 tick 在飞；
+    // 它随后会撞上已关闭的连接（node:sqlite 报 "statement has been finalized"）。
+    let disposed = false
     try {
       timers.push(setInterval(tickAuto, 30_000))
       timers.push(setInterval(tickRequests, 2_000))
       timers.push(setInterval(tickJanitorRequests, 2_000))
-      const kick = setTimeout(() => { tickAuto().catch(() => {}) }, 5_000)
+      // 启动后的首次 tick 也要能被打断：它原先单独一个变量，dispose 只清 interval，
+      // 于是启动后 5s 内 reload/dispose 时它仍会跑一整轮（撞已关闭的连接）。
+      timers.push(setTimeout(() => { tickAuto().catch(() => {}) }, 5_000))
       for (const t of timers) t.unref?.()
-      kick.unref?.()
     } catch { /* timers unavailable */ }
 
     const dispose = () => {
+      disposed = true
       try { clearInterval(armBeat) } catch { /* ignore */ }
       for (const t of timers) { try { clearInterval(t) } catch { /* ignore */ } }
       for (const d of disposers) { try { d() } catch { /* ignore */ } }
