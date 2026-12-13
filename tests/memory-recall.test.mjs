@@ -110,5 +110,26 @@ seed('coffee-note', '咖啡机放在茶水间的柜子里。', 4)
   check('⑦ 只按真正的问题召回', !!h && h.keys.includes('log-rotate') && !h.keys.includes('distractor-x'), JSON.stringify(h?.keys))
 }
 
+// ⑨ 注入可读化（0.1.42）：预算 ≥480 时注入「完整第一句」，不是 L0 的硬 token 半句。
+//    实测旧行为：前缀 62 + 一条 50 字半句 = chars 221，内容是「…会被跨域重定向到」。
+{
+  seed('inject-sentence', 'CDN 镜像固定每天 04:10 由计划任务刷新；若 12 天没有提交，说明刷新机停摆，需要去 E:\\DSH\\market\\repo 看 refresh.log。', 30)
+  const h = buildRecallHint(store, { sid: 's9', workspace: WS, userText: 'CDN 镜像的刷新时间是什么？', maxChars: 640, limit: 3 })
+  check('⑨ 大预算走可读化', !!h && h.layer === 'sentence', h && h.layer)
+  const body = h ? h.text.split('\n').slice(1).join('\n') : ''
+  check('⑨ 注入的是完整句（句末标点或省略号）', /[。！？!?…]$/.test(body.trim()), JSON.stringify(body))
+  check('⑨ 不再以连接词开头', !/^[，、；：。的了和与及或]/.test(body.trim()), JSON.stringify(body.slice(0, 20)))
+  check('⑨ 仍守 640 预算', !!h && h.chars <= 640, h && h.chars)
+}
+
+// ⑩ 被切坏的片段（以连接词开头 / 太短）不进上下文。
+{
+  seed('frag-tail', '，其中 2026-11-13T09_04_34_148Z-debug-0.log 记录 npm', 31)
+  const h = buildRecallHint(store, { sid: 's10', workspace: WS, userText: 'debug-0.log 记录了什么？', maxChars: 640 })
+  check('⑩ 连接词开头的片段被拦下', h === null || !h.keys.includes('frag-tail'), JSON.stringify(h?.keys))
+  check('⑩ 片段闸不误伤正常事实', mem.injectQualityOk('CDN 镜像每天 04:10 刷新。') === true, mem.injectQualityOk('CDN 镜像每天 04:10 刷新。'))
+  check('⑩ 片段闸拦下断尾', mem.injectQualityOk('，其中 2026-11-13 记录 npm') === false, '')
+}
+
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} FAILED`)
 process.exit(fails === 0 ? 0 : 1)
