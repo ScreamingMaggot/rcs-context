@@ -196,7 +196,8 @@ version.json              版本与构建信息
 ## 数据与卸载
 
 - 运行时：`$DSH_HOME/state-compiler/`（`control.json`、`transcripts/`、`.ctxinjector/`）
-- 记忆库：`$DSH_HOME/state-compiler/memory/memory.sqlite`（破坏性操作前自动备份，默认留 5 份）
+- 记忆库：`$DSH_HOME/state-compiler/memory/memory.sqlite`（破坏性操作前自动备份，默认留 5 份**不同内容**；同内容不重复落盘——本机实测去掉 4 份 237 MB 的完全重复副本）
+- 记忆自净：`command` / `tool_unknown` / `search` / `file_state` 这类过程痕迹按 kind 保留最近 N 条（`control.memoryRetention` 可调，默认 4000 / 2500 / 800 / 2000），只裁从没被再读过（`usage=0`）且未归档的记录；`insight` 等结论性事实与 `historical`/`resolved` 终态一律不动。每 24h 最多跑一次，裁剪后 VACUUM 并截断 WAL。
 - 安装备份：`$DSH_HOME/.statecompiler-backup-<时间戳>/`
 
 卸载：`powershell -ExecutionPolicy Bypass -File ./uninstall.ps1`，回滚备份并移除补丁项，重启生效。

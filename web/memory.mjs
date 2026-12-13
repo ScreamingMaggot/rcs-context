@@ -12,7 +12,7 @@
 //
 // 开关：DSH_MEMORY=1 或 control.json { memoryEnabled: true }；默认关。
 // 数据：$STATE_DIR/memory/memory.sqlite（memoryEnabled 打开后创建）。
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -42,6 +42,57 @@ const MEMORY_DIR = join(STATE_DIR, 'memory')
 const DB_FILE = process.env.DSH_MEMORY_DB || join(MEMORY_DIR, 'memory.sqlite')
 const BACKUP_DIR = join(MEMORY_DIR, 'backups')
 const BACKUP_KEEP = Number(process.env.DSH_MEMORY_BACKUP_KEEP) || 5
+
+// 低价值事实保留上限（0.1.56）：
+//   本机实测 20,572 条记录里 command / tool_unknown / file_state 占 80%，而真正被注入过的
+//   只有 340 条（1.7%）。这些 kind 是「过程痕迹」，价值随时间衰减 ⇒ 按 kind 保留最近 N 条，
+//   只裁 usage=0（从没被再读过）且非终态（active/stale）的记录；insight 等结论性事实一律不碰，
+//   historical/resolved/superseded 也不碰（它们已是不可注入的归档，留着是证据链）。
+//   control.memoryRetention = { command: 4000, ... }（0 = 关掉该 kind 的裁剪）可覆盖；
+//   env DSH_MEMORY_RETENTION=0 整体关闭。
+export const RETENTION_DEFAULTS = Object.freeze({
+  command: 4000,
+  tool_unknown: 2500,
+  search: 800,
+  file_state: 2000,
+})
+const RETENTION_META_KEY = 'retentionAt'
+const RETENTION_INTERVAL_MS = 24 * 3600_000
+export const RETENTION_MIN_TRIGGER = 24 * 3600_000
+// 删得太少就不值得全库重写（VACUUM 会短暂占住写锁）。
+const VACUUM_MIN_DELETED = 500
+
+export function retentionCaps(ctrl = controlNow()) {
+  const caps = { ...RETENTION_DEFAULTS }
+  const raw = ctrl && typeof ctrl.memoryRetention === 'object' && ctrl.memoryRetention !== null ? ctrl.memoryRetention : null
+  if (raw) {
+    for (const [kind, value] of Object.entries(raw)) {
+      if (!Object.hasOwn(caps, kind)) continue
+      const n = Number(value)
+      if (Number.isFinite(n) && n >= 0) caps[kind] = Math.floor(n)
+    }
+  }
+  return caps
+}
+
+export function retentionEnabled() {
+  return process.env.DSH_MEMORY_RETENTION !== '0'
+}
+
+// VACUUM 把删掉的页真正还给磁盘；只由保留策略触发，避免热路径上无谓的全库重写。
+// VACUUM 会经 WAL 写入整库，因此前后各截断一次：前一次让页先落盘，后一次防止 WAL 被撑大
+//（实测 237 MB 的库 VACUUM 后 WAL 涨到 200 MB，截断才真正释放磁盘）。
+export function vacuumDatabase(db) {
+  try {
+    try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)') } catch { /* 有读者时退回普通检查点 */ }
+    db.exec('VACUUM')
+    try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)') } catch { /* 同上 */ }
+    return true
+  } catch (err) {
+    console.error('[MEMORY] vacuum failed:', err?.message ?? err)
+    return false
+  }
+}
 
 // 可观测性指标（0.1.56）：编译/检索/注入的成功率与命中率追踪
 const METRICS_FILE = join(STATE_DIR, '.memory', 'metrics.json')
@@ -128,25 +179,78 @@ export function recordVector(patch = {}) {
 
 // 数据库备份（0.1.55）：破坏性操作前自动备份，保留最近 N 份。
 // 观测面失败不影响主流程；返回备份路径或 null。
+//
+// 0.1.56 去重：破坏性命令常成串触发 —— 本机实测同一秒内落了 5 份 237 MB 完全相同的副本，
+//   白占 1.18 GB，而 keep=5 又刚好全都留着。现在备份前先算源库内容哈希，与已有备份同哈希
+//   就直接复用最近那份、不再复制；keep 仍按「不同内容的份数」计，重复内容只留最新一份。
+//   哈希存 sidecar（<备份名>.sha256），避免每次都要重算 200 MB+ 的文件。
+const BACKUP_HASH_SUFFIX = '.sha256'
+function fileSha256(file) {
+  const h = createHash('sha256')
+  const fd = openSync(file, 'r')
+  const buf = Buffer.allocUnsafe(1 << 20)
+  try {
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null)
+      if (n <= 0) break
+      h.update(buf.subarray(0, n))
+    }
+  } finally { closeSync(fd) }
+  return h.digest('hex')
+}
+
+function listBackups(backupDir) {
+  return readdirSync(backupDir).filter((f) => f.startsWith('memory_') && f.endsWith('.sqlite')).sort()
+}
+
+// 备份内容哈希：优先读 sidecar；没有 sidecar 时（旧版本留下的备份）现算一次并补写。
+function backupHashOf(backupDir, file) {
+  const side = join(backupDir, file + BACKUP_HASH_SUFFIX)
+  try {
+    const v = readFileSync(side, 'utf8').trim()
+    if (/^[0-9a-f]{64}$/.test(v)) return v
+  } catch { /* 无 sidecar */ }
+  try {
+    const h = fileSha256(join(backupDir, file))
+    writeFileSync(side, h + '\n', 'utf8')
+    return h
+  } catch { return null }
+}
+
+function dropBackup(backupDir, file) {
+  try { rmSync(join(backupDir, file), { force: true }) } catch { /* ignore */ }
+  try { rmSync(join(backupDir, file + BACKUP_HASH_SUFFIX), { force: true }) } catch { /* ignore */ }
+}
+
 export function backupDatabase(dbFile = DB_FILE, opts = {}) {
   const keep = Math.max(1, Math.min(50, Number(opts.keep ?? BACKUP_KEEP) || BACKUP_KEEP))
   const backupDir = opts.dir ?? BACKUP_DIR
   try {
     if (!existsSync(dbFile)) return null
     mkdirSync(backupDir, { recursive: true })
-    // 时间戳精确到毫秒，避免同秒内多次备份覆盖
-    const ts = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 23)
-    const backupFile = join(backupDir, `memory_${ts}.sqlite`)
-    copyFileSync(dbFile, backupFile)
-    // 清理旧备份：按文件名排序（时间戳在文件名里），保留最新的 keep 份
-    const backups = readdirSync(backupDir)
-      .filter((f) => f.startsWith('memory_') && f.endsWith('.sqlite'))
-      .sort()
-    while (backups.length > keep) {
-      const oldest = backups.shift()
-      try { rmSync(join(backupDir, oldest), { force: true }) } catch { /* ignore */ }
+    const sourceHash = fileSha256(dbFile)
+    // 已有同内容备份 ⇒ 复用最新那份，不复制、不新增文件。
+    const existing = listBackups(backupDir).slice().reverse()
+    const sameAs = existing.find((f) => backupHashOf(backupDir, f) === sourceHash) ?? null
+    let created = null
+    if (sameAs === null) {
+      // 时间戳精确到毫秒，避免同秒内多次备份覆盖
+      const ts = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 23)
+      created = join(backupDir, `memory_${ts}.sqlite`)
+      copyFileSync(dbFile, created)
+      writeFileSync(created + BACKUP_HASH_SUFFIX, sourceHash + '\n', 'utf8')
     }
-    return backupFile
+    // 保留策略：新→旧扫描，同内容只留最新一份，再按不同内容的份数截到 keep。
+    const seen = new Set()
+    const distinct = []
+    for (const f of listBackups(backupDir).slice().reverse()) {
+      const h = backupHashOf(backupDir, f) ?? 'nohash:' + f
+      if (seen.has(h)) { dropBackup(backupDir, f); continue }
+      seen.add(h)
+      distinct.push(f)
+    }
+    while (distinct.length > keep) dropBackup(backupDir, distinct.pop())
+    return created ?? (sameAs === null ? null : join(backupDir, sameAs))
   } catch (err) {
     console.error('[MEMORY] backup failed:', err?.message ?? err)
     return null
@@ -1617,6 +1721,61 @@ export class MemoryStore {
       .run(ws, mk, Number(at) || Date.now(), seq == null ? null : Number(seq), sid == null ? null : String(sid), String(cmd ?? '').slice(0, 500))
     if (Number(r.changes) > 0) this._dirBump()
     return Number(r.changes) > 0
+  }
+
+  // 低价值事实保留（0.1.56）：按 kind 保留最近 cap 条，只裁 usage=0 且 status ∈ active/stale 的记录。
+  // 返回 { deleted, kinds:{kind:{total,kept,deleted}} }；dryRun=true 只统计不动库。
+  pruneLowValueFacts({ caps = RETENTION_DEFAULTS, dryRun = false } = {}) {
+    const out = { dryRun: dryRun === true, kinds: {}, deleted: 0, vacuumed: false }
+    const delFts = this.q.delFts
+    const delTri = this.q.delFtsTri ?? null
+    const delBi = this.q.delFtsBi ?? null
+    let delVec = null
+    let delQueue = null
+    try { delVec = this.db.prepare('DELETE FROM record_vectors WHERE record_id=?') } catch { /* 表可能不存在 */ }
+    try { delQueue = this.db.prepare('DELETE FROM vec_queue WHERE record_id=?') } catch { /* 表可能不存在 */ }
+    const del = this.db.prepare('DELETE FROM records WHERE rowid=?')
+    const collect = () => {
+      for (const [kind, capRaw] of Object.entries(caps ?? {})) {
+        const cap = Math.max(0, Math.floor(Number(capRaw) || 0))
+        let rows = []
+        try {
+          rows = this.db.prepare(`SELECT rowid FROM records
+            WHERE kind=? AND status IN ('active','stale') AND COALESCE(usage,0)=0
+            ORDER BY updated_ts DESC, rowid DESC`).all(kind)
+        } catch { continue }
+        const doomed = rows.slice(cap).map((r) => Number(r.rowid))
+        out.kinds[kind] = { total: rows.length, kept: Math.min(rows.length, cap), deleted: doomed.length }
+        if (!doomed.length) continue
+        out.deleted += doomed.length
+        if (out.dryRun) continue
+        for (const id of doomed) {
+          try { delFts.run(id) } catch { /* ignore */ }
+          try { delTri?.run(id) } catch { /* ignore */ }
+          try { delBi?.run(id) } catch { /* ignore */ }
+          try { delVec?.run(id) } catch { /* ignore */ }
+          try { delQueue?.run(id) } catch { /* ignore */ }
+          try { del.run(id) } catch { /* ignore */ }
+        }
+      }
+    }
+    if (out.dryRun) {
+      collect()
+      return out
+    }
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      collect()
+      this.db.exec('COMMIT')
+    } catch (err) {
+      try { this.db.exec('ROLLBACK') } catch { /* ignore */ }
+      throw err
+    }
+    if (out.deleted > 0) {
+      this._dirBump()
+      if (out.deleted >= VACUUM_MIN_DELETED) out.vacuumed = vacuumDatabase(this.db)
+    }
+    return out
   }
 
   lastResetAt(workspace) {
@@ -5718,6 +5877,22 @@ export default {
         console.error('[MEMORY] janitor tick failed:', err?.message ?? err)
       }
     }
+    // 保留策略独立调度（0.1.56）：与巡检/整理无关，每 24h 最多跑一次；
+    //   只裁过程痕迹类事实（见 RETENTION_DEFAULTS），裁剪后顺手 VACUUM 把页还给磁盘。
+    const tickRetention = (c) => {
+      try {
+        if (!retentionEnabled()) return
+        const at = Number(store.getMetaRaw(RETENTION_META_KEY) ?? 0)
+        if (at > 0 && Date.now() - at < RETENTION_INTERVAL_MS) return
+        try { store.setMetaRaw(RETENTION_META_KEY, String(Date.now())) } catch { /* ignore */ }
+        const r = store.pruneLowValueFacts({ caps: retentionCaps(c) })
+        if (r.deleted > 0) {
+          console.log('[MEMORY] retention pruned ' + r.deleted + ' low-value records ' + JSON.stringify(r.kinds))
+        }
+      } catch (err) {
+        console.error('[MEMORY] retention tick failed:', err?.message ?? err)
+      }
+    }
     const tickAuto = async () => {
       if (autoBusy) return
       autoBusy = true
@@ -5726,6 +5901,7 @@ export default {
         if (!enabledNow(c)) return
         await tickConsolidateAuto(c)
         await tickJanitorAuto(c)
+        tickRetention(c)
       } catch (err) {
         console.error('[MEMORY] auto tick failed:', err?.message ?? err)
       } finally { autoBusy = false }
