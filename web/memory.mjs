@@ -41,7 +41,9 @@ const STATE_DIR = process.env.DSH_CONTEXTINJECTOR_STATE_DIR || join(DSH_HOME, 's
 const MEMORY_DIR = join(STATE_DIR, 'memory')
 const DB_FILE = process.env.DSH_MEMORY_DB || join(MEMORY_DIR, 'memory.sqlite')
 const BACKUP_DIR = join(MEMORY_DIR, 'backups')
-const BACKUP_KEEP = Number(process.env.DSH_MEMORY_BACKUP_KEEP) || 5
+// 备份份数默认 3：库本身已有 200 MB 量级，5 份不同内容就是 1 GB；破坏性操作前留最近两次
+// 状态足够回滚（env DSH_MEMORY_BACKUP_KEEP 可调）。
+const BACKUP_KEEP = Number(process.env.DSH_MEMORY_BACKUP_KEEP) || 3
 
 // 低价值事实保留上限（0.1.56）：
 //   本机实测 20,572 条记录里 command / tool_unknown / file_state 占 80%，而真正被注入过的
