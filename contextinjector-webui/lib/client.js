@@ -3,7 +3,10 @@
 // Structured panel: workspace-grouped session whitelist + fold timeline.
 // Data plane: fetch /api/context-inject/{status,config}; theme-aware via DSW tokens.
 window.__ModuleLoader__.load({
-	id: "contextinjector-webui/client",
+	// 模块 id 必须是**包名**：加载器按包名索引客户端模块（官方插件注册 @deepseek-ai/dsh-client-ui-jobs，
+	// dsh-context 注册 dsh-context）。旧写法 "contextinjector-webui/client" 与索引键不一致，
+	// 模块注册成功却永远取不到 ⇒ 注入/记忆 tab 静默消失。
+	id: "contextinjector-webui",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -2978,8 +2981,15 @@ window.__ModuleLoader__.load({
 
 		var inject = ["slots"];
 		function apply(ctx) {
-			var slots = ctx.get("slots");
-			if (slots === undefined) return;
+			// 0.3 的客户端 cordis 上下文没有 ctx.get()（官方 client 插件一律直接 ctx.slots）。
+			// 旧写法在 0.3 上会抛 TypeError，整个 apply 中止 ⇒ 注入/记忆两个 tab 直接不出现。
+			var slots = ctx.slots !== undefined ? ctx.slots
+				: (typeof ctx.get === "function" ? ctx.get("slots") : undefined);
+			if (slots === undefined) {
+				// 别静默：tab 不见了要能在控制台看到原因（0.3 上曾因 ctx.get 缺失整块不注册）。
+				try { console.error("[contextinjector-webui] slots service unavailable; tabs not registered"); } catch (e) { /* ignore */ }
+				return;
+			}
 			ctx.slots.inject("conversation.view", function () {
 				return ctx.slots.register(
 					{ name: "conversation.view", id: "contextinjector", order: 20, label: function () { return "\u6CE8\u5165"; },
