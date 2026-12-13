@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # StateCompiler 直装安装器（EXTREASON 外置推理 + CONTEXTinjector + LOGcompiler + WebUI 面板）
 # 目标：把 EXTREASON 外置推理插件（extreason.mjs）、CONTEXTinjector 注入插件、LOGcompiler 转录插件、
 #       与 contextinjector-webui 面板一并直装进任意 DSH_HOME 的 web profile（web 是唯一支持目标）。
