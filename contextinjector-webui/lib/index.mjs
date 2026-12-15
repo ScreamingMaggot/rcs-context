@@ -922,11 +922,28 @@ function logcompilerSnapshot() {
 }
 // 最小防越权：exact /api/... 路由不经过 client-connection 的 loopback fence，
 // 写操作要求 Host 请求头的 origin/host 属于本机（单用户本地部署姿态）。
-function isLocalOrigin(req) {
-  const origin = req.headers['origin'] || ''
-  if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return false
-  const host = req.headers['host'] || ''
-  return /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host.replace(/^\[.*?\]/, '')) || host === 'localhost'
+//
+// 0.1.45：DSH 0.3 可以用 `--host <局域网 IP>` 绑定（本机 192.168.31.193:8080），
+// 此时 Host/Origin 都是那个 LAN 地址，旧守卫只认 127.0.0.1/localhost ⇒ 读接口正常、
+// 一切写操作（切折叠档、改白名单、存配置）全 403 forbidden。
+// 现在接受「同源」：Origin 的 host:port 与请求 Host 完全一致（浏览器跨站请求的 Origin
+// 是攻击者域，对不上 ⇒ 仍被拒），本机字面量继续放行。
+export function isLocalOrigin(req) {
+  const host = String(req.headers['host'] || '').toLowerCase()
+  const hostOnly = host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+  const isLoopbackName = (h) => h === '127.0.0.1' || h === 'localhost' || h === '::1'
+  const origin = String(req.headers['origin'] || '').toLowerCase()
+  if (origin) {
+    let o
+    try { o = new URL(origin) } catch { return false }
+    // 只认同源：Origin 的 host:port 必须与请求 Host 完全一致（含 --host <LAN IP>）。
+    // 不再「Origin 是 localhost 就放行任意 Host」—— 那会让 Host: evil + Origin: localhost 过关。
+    if (o.host.toLowerCase() === host) return true
+    // 旧行为保留：Origin 与 Host 都是本机字面量时（localhost ↔ 127.0.0.1 混用）放行。
+    return isLoopbackName(o.hostname.toLowerCase().replace(/^\[|\]$/g, '')) && isLoopbackName(hostOnly)
+  }
+  // 无 Origin（curl / 原生客户端）：保留旧的本机判定；带 LAN Host 的浏览器 POST 一定有 Origin。
+  return isLoopbackName(hostOnly)
 }
 function tuneReadOnly(db) {
   for (const p of ['busy_timeout=5000', 'cache_size=-65536', 'synchronous=NORMAL']) {
