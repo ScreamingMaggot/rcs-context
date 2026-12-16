@@ -1,4 +1,4 @@
-﻿# =============================================================================
+# =============================================================================
 # StateCompiler 直装安装器（EXTREASON 外置推理 + CONTEXTinjector + LOGcompiler + WebUI 面板）
 # 目标：把 EXTREASON 外置推理插件（extreason.mjs）、CONTEXTinjector 注入插件、LOGcompiler 转录插件、
 #       与 contextinjector-webui 面板一并直装进任意 DSH_HOME 的 web profile（web 是唯一支持目标）。
@@ -22,6 +22,7 @@ $ErrorActionPreference = 'Stop'
 # ---- 源（本发布目录自身）----------------------------------------------------
 $src = $PSScriptRoot
 $pluginCtx = Join-Path $src 'web\contextinjector.mjs'
+$pluginBudget = Join-Path $src 'web\transcript-budget.mjs'
 $pluginLg  = Join-Path $src 'web\logcompiler.mjs'
 # EXTREASON 外置推理插件（发布包顶层 extreason.mjs → 落位 profiles/web/extreason.mjs）
 $pluginEx  = Join-Path $src 'web\extreason.mjs'
@@ -58,7 +59,7 @@ function U8($p){ return [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8) }
 function U8W($p,$s){ [IO.File]::WriteAllText($p, $s, (New-Object Text.UTF8Encoding($false))) }
 
 # ---- 源完整校验 -------------------------------------------------------------
-foreach ($f in @($pluginCtx,$pluginLg,$pluginEx,$pluginMem,$pluginJan,$pluginVec,$pluginTrace,$pluginDurability,$pluginProposals,$pluginProposalStore,$pluginLedgerCore,$pluginLedger,$pluginObservations,$pluginBridge,$pluginLedgerOnline,$pluginCond,$pluginIvr)) {
+foreach ($f in @($pluginCtx,$pluginBudget,$pluginLg,$pluginEx,$pluginMem,$pluginJan,$pluginVec,$pluginTrace,$pluginDurability,$pluginProposals,$pluginProposalStore,$pluginLedgerCore,$pluginLedger,$pluginObservations,$pluginBridge,$pluginLedgerOnline,$pluginCond,$pluginIvr)) {
   if (-not (Test-Path -LiteralPath $f)) { Col Red "缺少发布文件: $f"; exit 1 }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $webuiDir 'package.json'))) { Col Red "缺少 webui 包: $webuiDir"; exit 1 }
@@ -92,6 +93,7 @@ $bk = Join-Path $DSH_HOME ('.statecompiler-backup-' + $stamp)
 New-Item -ItemType Directory -Path $bk -Force | Out-Null
 $hadAny = $false
 if (Test-Path -LiteralPath (Join-Path $profDir 'contextinjector.mjs')) { Copy-Item -LiteralPath (Join-Path $profDir 'contextinjector.mjs') -Destination (Join-Path $bk 'contextinjector.mjs') -Force; $hadAny = $true }
+if (Test-Path -LiteralPath (Join-Path $profDir 'transcript-budget.mjs')) { Copy-Item -LiteralPath (Join-Path $profDir 'transcript-budget.mjs') -Destination (Join-Path $bk 'transcript-budget.mjs') -Force; $hadAny = $true }
 if (Test-Path -LiteralPath (Join-Path $profDir 'logcompiler.mjs'))    { Copy-Item -LiteralPath (Join-Path $profDir 'logcompiler.mjs')    -Destination (Join-Path $bk 'logcompiler.mjs') -Force; $hadAny = $true }
 if (Test-Path -LiteralPath (Join-Path $profDir 'extreason.mjs'))      { Copy-Item -LiteralPath (Join-Path $profDir 'extreason.mjs')      -Destination (Join-Path $bk 'extreason.mjs') -Force; $hadAny = $true }
 if (Test-Path -LiteralPath (Join-Path $profDir 'memory.mjs'))         { Copy-Item -LiteralPath (Join-Path $profDir 'memory.mjs')         -Destination (Join-Path $bk 'memory.mjs') -Force; $hadAny = $true }
@@ -122,6 +124,7 @@ Col Green "备份目录: $bk"
 # ---- 落位 -------------------------------------------------------------------
 # 插件单文件 -> profiles/<prof>/（CONTEXTinjector import ../toolfold/toolfold.mjs → profiles/toolfold/）
 Copy-Item -LiteralPath $pluginCtx -Destination (Join-Path $profDir 'contextinjector.mjs') -Force
+Copy-Item -LiteralPath $pluginBudget -Destination (Join-Path $profDir 'transcript-budget.mjs') -Force
 Copy-Item -LiteralPath $pluginLg  -Destination (Join-Path $profDir 'logcompiler.mjs') -Force
 Copy-Item -LiteralPath $pluginEx  -Destination (Join-Path $profDir 'extreason.mjs') -Force
 Copy-Item -LiteralPath $pluginMem -Destination (Join-Path $profDir 'memory.mjs') -Force
@@ -227,7 +230,7 @@ if (-not (Test-Path -LiteralPath $patch)) {
 
 # ---- 自校验 ----------------------------------------------------------------
 $ok = $true
-foreach ($need in @((Join-Path $profDir 'contextinjector.mjs'), (Join-Path $profDir 'logcompiler.mjs'), (Join-Path $profDir 'extreason.mjs'), (Join-Path $profDir 'memory.mjs'), (Join-Path $profDir 'memory-janitor.mjs'), (Join-Path $profDir 'memory-vec.mjs'), (Join-Path $profDir 'memory-trace.mjs'), (Join-Path $profDir 'memory-durability.mjs'), (Join-Path $profDir 'memory-proposals.mjs'), (Join-Path $profDir 'memory-proposal-store.mjs'), (Join-Path $profDir 'memory-ledger-core.mjs'), (Join-Path $profDir 'memory-ledger.mjs'), (Join-Path $profDir 'memory-observations.mjs'), (Join-Path $profDir 'memory-online-bridge.mjs'), (Join-Path $profDir 'ledger-online.mjs'), (Join-Path $DSH_HOME 'profiles\condense\chunk.mjs'), (Join-Path $DSH_HOME 'profiles\condense\ivr.mjs'), (Join-Path $nmPkg 'package.json'), (Join-Path $nmPkg 'lib\index.mjs'), (Join-Path $nmPkg 'lib\client.js'))) {
+foreach ($need in @((Join-Path $profDir 'contextinjector.mjs'), (Join-Path $profDir 'transcript-budget.mjs'), (Join-Path $profDir 'logcompiler.mjs'), (Join-Path $profDir 'extreason.mjs'), (Join-Path $profDir 'memory.mjs'), (Join-Path $profDir 'memory-janitor.mjs'), (Join-Path $profDir 'memory-vec.mjs'), (Join-Path $profDir 'memory-trace.mjs'), (Join-Path $profDir 'memory-durability.mjs'), (Join-Path $profDir 'memory-proposals.mjs'), (Join-Path $profDir 'memory-proposal-store.mjs'), (Join-Path $profDir 'memory-ledger-core.mjs'), (Join-Path $profDir 'memory-ledger.mjs'), (Join-Path $profDir 'memory-observations.mjs'), (Join-Path $profDir 'memory-online-bridge.mjs'), (Join-Path $profDir 'ledger-online.mjs'), (Join-Path $DSH_HOME 'profiles\condense\chunk.mjs'), (Join-Path $DSH_HOME 'profiles\condense\ivr.mjs'), (Join-Path $nmPkg 'package.json'), (Join-Path $nmPkg 'lib\index.mjs'), (Join-Path $nmPkg 'lib\client.js'))) {
   if (-not (Test-Path -LiteralPath $need)) { Col Red "校验失败: $need"; $ok = $false }
 }
 $patchTxt = if (Test-Path -LiteralPath $patch) { U8 $patch } else { '' }

@@ -52,3 +52,6 @@ work/heldout-20261026/*
 # 本地版本快照 / 工具生成的文档
 version.json.bak-*
 docs/superpowers/
+
+# 研究/诊断过程产物：含原始会话证据、生产快照与实验环境，仅本地保留，不进公开仓库
+research/

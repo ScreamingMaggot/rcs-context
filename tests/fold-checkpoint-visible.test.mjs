@@ -12,6 +12,7 @@ const check = (name, cond, detail) => {
 
 const appended = []
 const session = {
+  surface: { nodes: [3, 4, 5] },
   append(type, data, meta) {
     const seq = appended.length
     appended.push({ seq, type, data, meta })
@@ -81,6 +82,7 @@ const makeCommitSession = (ownEvents) => {
   const events = []
   return {
     events,
+    surface: { nodes: [3, 4] },
     ownEvents: () => ownEvents,
     append(type, data, meta) {
       const seq = events.length

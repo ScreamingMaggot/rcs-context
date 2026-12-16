@@ -24,6 +24,7 @@ for (const k of ['DSH_CONTEXTINJECTOR_ENABLED', 'DSH_CONTEXTINJECTOR_TEST_ROUND'
 const root = mkdtempSync(join(tmpdir(), 'rcs-native-reset-'))
 for (const d of ['web', 'condense', 'toolfold']) mkdirSync(join(root, 'code', d), { recursive: true })
 copyFileSync(join(SRC, 'web', 'contextinjector.mjs'), join(root, 'code', 'web', 'contextinjector.mjs'))
+copyFileSync(join(SRC, 'web', 'transcript-budget.mjs'), join(root, 'code/web', 'transcript-budget.mjs'))
 for (const f of ['chunk.mjs', 'ivr.mjs']) copyFileSync(join(SRC, 'condense', f), join(root, 'code', 'condense', f))
 copyFileSync(join(SRC, 'toolfold', 'toolfold.mjs'), join(root, 'code', 'toolfold', 'toolfold.mjs'))
 const stateDir = join(root, 'state')

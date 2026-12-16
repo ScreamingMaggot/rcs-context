@@ -35,6 +35,8 @@ import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 // A档：结构化工具折叠（纯规则 [T]+[V]，见 toolfold/）。默认 OFF，仅在 control.toolfoldStructured 开启时启用。
 import { foldOne as foldToolResult } from '../toolfold/toolfold.mjs'
+// controlled-rewrite：默认关闭的冷 [T] 行预算降级（纯规划，写回仍走 appendFoldCheckpoint）。
+import { planTranscriptBudget } from './transcript-budget.mjs'
 // §13 消息来源分型（condense/ 共享纯模块，仿 ../toolfold 顶层兄弟目录惯例）：
 //   注入器侧转录 ROUND 仅计真人轮（source.kind==='user'），subagent 回传等不再漏进 [U]。
 //   与 LOGcompiler §13 修复对仗。设计见 docs/v2-优化设计.md §13。
@@ -211,7 +213,9 @@ function writeFoldIndex(rec) {
       ...(Number.isFinite(rec.liveBytes) ? { live: rec.liveBytes } : {}),
       ...(Number.isFinite(rec.incrementalRawBytes) ? { raw: rec.incrementalRawBytes } : {}),
       ...(Number.isFinite(rec.appendedBytes) ? { appended: rec.appendedBytes } : {}),
-      monotonic: seqMono && cumMono, rotate: { file: 'transcripts', index: foldRotateIndex(rec.sid) }, trigger: rec.trigger,
+      // controlled-rewrite 只保证遮蔽 seq/累计行号纪律，不保证逐字节前缀；不能把两者混为一个 true。
+      monotonic: rec.monotonic ?? (seqMono && cumMono), rotate: { file: 'transcripts', index: foldRotateIndex(rec.sid) }, trigger: rec.trigger,
+      ...(rec.budget ? { budget: rec.budget } : {}),
       // v1.10.13 多段转录：本次折叠同时遮蔽的 head 段 seq（附加字段，cumLines 语义不变 ⇒ 消费方无需改）
       ...(Array.isArray(rec.headSeqs) && rec.headSeqs.length > 0 ? { headSeqs: rec.headSeqs } : {}),
     })
@@ -339,6 +343,16 @@ function foldMinShadowBytesOf(ctrl) {
   const n = ctrl?.foldMinShadowBytes
   if (typeof n === 'number' && Number.isFinite(n) && n >= 0) return Math.floor(n)
   return FOLD_MIN_SHADOW_BYTES
+}
+// 冷行总预算：缺省/0/非法值关闭，保持旧折叠逐字节行为。单位是 UTF-8 bytes。
+function transcriptBudgetBytesOf(ctrl) {
+  const n = ctrl?.transcriptBudgetBytes
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+// 最近 K 个已闭合真人轮保持完整；当前轮另由 openRoundClampEnd 保护。
+function transcriptKeepRoundsOf(ctrl) {
+  const n = ctrl?.transcriptKeepRounds
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.floor(n) : 2
 }
 // 原生压缩后重置折叠基线（v1.10.74）：缺省 **开**。
 //   control.resetAfterNativeCompaction=false 或 env DSH_CONTEXTINJECTOR_NATIVE_RESET=0 可关（A/B 用）。
@@ -843,6 +857,11 @@ export function parseSegHeader(text, seq = -1) {
 function isSystemNode(m) {
   return m?.role === 'system'
 }
+// v1.10.77：developer/message 也是宿主表面类型，但不在转录输出范围内。它与 system 一样不可被
+// 单段 replace 跨过：跨过会静默删除指令。两者都作为折叠安全屏障。
+function isNonTranscriptNode(m) {
+  return m?.role === 'system' || m?.role === 'developer'
+}
 // v1.10.26 (RCS↔DSH 0.1.5 compat): DSH 0.1.5 validates a replace surfaceOp as
 // exactly {op,startSeq,endSeq}, while <=0.1.1 used {op,start,end}. Emit the new
 // shape; the three-key exact-length check forbids sending both spellings.
@@ -913,7 +932,7 @@ function seedCumulativeRaw(sid) {
     return sum
   } catch { return 0 }
 }
-function seedFoldState(session, surface, st, sid) {
+function seedFoldState(session, surface, st, sid, segmentsMode = false) {
   try {
     const nodes = [...(surface?.nodes ?? [])]
     const entries = nodes.map((seq) => ({ seq, msg: session.deriveEventMessage(evAt(session, seq)) }))
@@ -960,17 +979,50 @@ function seedFoldState(session, surface, st, sid) {
       return false
     }
     const merged = mergeOwnSegments(own) // v1.10.13：拼接全部段（旧版只取最后一个 ⇒ 多段会丢前面的段）
-    st.foldText = stripSnapshotRows(merged.text)
+    // v1.10.77：segments=true→false 迁移后的遗留重复节点。旧段 + 含全文的新 checkpoint 会让拼接变成
+    //   「旧文本 + 全文」。只有拿到**包含证明**才允许只取最后节点：last-fold.full 必须等于最后节点，
+    //   且①最后节点文本以其前面所有段拼接为前缀（非受控改写的自然累积），或②last-fold 的
+    //   transcriptBudget.priorTextHash 恰等于前面所有段拼接的 hash（受控改写也成立于同一基线）。
+    //   合法多段/standalone 节点彼此是增量、没有包含关系，不得使用此捷径；无法证明时保留全量拼接。
+    let seedText = merged.text
+    let seedSegCount = merged.segCount
+    let seedSegs = merged.segs
+    let seedSource = 'merge'
+    try {
+      const lfPath = join(LAST_FOLD_PER, sanitizeSid(String(sid).replace(/^session-?/i, '')) + '.json')
+      const lf = JSON.parse(readFileSync(lfPath, 'utf8'))
+      const lfFull = typeof lf?.full === 'string' ? stripSnapshotRows(lf.full) : ''
+      const lastOwn = own.at(-1)
+      const lastStripped = lastOwn ? stripSnapshotRows(lastOwn.text) : ''
+      const earlier = own.length > 1 ? mergeOwnSegments(own.slice(0, -1)).text : ''
+      const earlierStripped = stripSnapshotRows(earlier)
+      const earlierHash = hash256(earlierStripped).slice(0, 16)
+      const priorHash = typeof lf?.transcriptBudget?.priorTextHash === 'string' ? lf.transcriptBudget.priorTextHash : ''
+      const prefixProof = !!earlierStripped && (lastStripped === earlierStripped || lastStripped.startsWith(earlierStripped + '\n') || lastStripped.startsWith(earlierStripped))
+      const hashProof = !!priorHash && priorHash === earlierHash
+      if (own.length > 1 && lfFull && lfFull === lastStripped && (prefixProof || hashProof)) {
+        seedText = lfFull
+        seedSegCount = lfFull === merged.text ? merged.segCount : (Number(lf?.segCount) || 1)
+        seedSegs = lfFull === merged.text ? merged.segs : []
+        seedSource = hashProof && !prefixProof ? 'last-fold-proof:priorHash' : 'last-fold-proof:prefix'
+      }
+    } catch { /* 无 last-fold：退回结构判断 */ }
+    // 无 last-fold 证明时绝不猜“最后节点含全文”：旧多段节点是增量段，只取最后一段会静默丢掉前面的历史。
+    // 无法证明时保留全量拼接；重复宁可留给后续人工/原生压缩处理，也不能删内容。
+    st.foldText = stripSnapshotRows(seedText)
+    st.foldTextHash = hash256(st.foldText)
+    st.legacyDedupe = own.length > 1 && seedText !== merged.text // 仅一次迁移清理授权；成功单段提交后清除
     st.foldSeq = merged.seq
     st.foldRound = Math.max(merged.round, baseRound) // 封存卷的轮次只作为下限：绝不倒退
-    st.segCount = merged.segCount
+    st.segCount = seedSegCount
     st.lastSegSeq = merged.seq
     st.resumeAfterSeq = floorSeq
     st.freshVolume = sealedSeqs.length > 0
     if (lastCompactionId) st.compactionId = lastCompactionId // 复用同一个 UI 标记（不每轮新增一行）
     st.cumRawBytes = seedCumulativeRaw(sid)
     st.seeded = true
-    console.log(`[contextinjector] resume-seed seq=${merged.seq} round=${st.foldRound} segments=${merged.segCount} foldBytes=${merged.text.length} cumRaw=${st.cumRawBytes} sealedSkipped=${sealedSeqs.length} (process-restart resume)`)
+    if (seedSource !== 'merge') console.log(`[contextinjector] resume-seed dedupe=${seedSource} ownNodes=${own.length} mergedBytes=${merged.text.length} seedBytes=${st.foldText.length}`)
+    console.log(`[contextinjector] resume-seed seq=${merged.seq} round=${st.foldRound} segments=${seedSegCount} foldBytes=${st.foldText.length} cumRaw=${st.cumRawBytes} sealedSkipped=${sealedSeqs.length} (process-restart resume)`)
     return true
   } catch (err) {
     console.error('[contextinjector] resume-seed failed:', err?.message ?? err)
@@ -1920,7 +1972,7 @@ function rawMessageText(m) {
   return parts.filter(Boolean).join('\n')
 }
 
-export function readRawEntry(rawDir, sid, seq, maxChars = 4000) {
+export function readRawEntry(rawDir, sid, seq, maxChars = 4000, cache = null) {
   const n = Number(seq)
   if (!Number.isFinite(n)) return { ok: false, error: 'bad-seq' }
   const s = sanitizeSid(String(sid ?? '').replace(/^session-?/i, ''))
@@ -1928,15 +1980,41 @@ export function readRawEntry(rawDir, sid, seq, maxChars = 4000) {
   const file = candidates.find((f) => existsSync(f))
   if (!file) return { ok: false, error: 'no-raw-file', tried: candidates }
   let rec = null
-  try {
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-      if (!line.trim()) continue
-      let row = null
-      try { row = JSON.parse(line) } catch { continue }
-      if (Number(row?.seq) === n) { rec = row; break }
+  // Per-call cache (optional) lets a single fold resolve many raw=<seq> pointers
+  // from one read of the (potentially multi-MB) raw JSONL instead of re-reading
+  // the whole file for every row. Callers must pass a fresh cache per fold so
+  // later appended raw records remain visible to future folds.
+  if (cache && typeof cache === 'object') {
+    if (cache.error) return { ok: false, error: 'read-failed', detail: cache.error }
+    if (!cache.bySeq) {
+      try {
+        const bySeq = new Map()
+        for (const line of readFileSync(file, 'utf8').split('\n')) {
+          if (!line.trim()) continue
+          let row = null
+          try { row = JSON.parse(line) } catch { continue }
+          const k = Number(row?.seq)
+          if (Number.isFinite(k) && !bySeq.has(k)) bySeq.set(k, row)
+        }
+        cache.bySeq = bySeq
+        cache.file = file
+      } catch (err) {
+        cache.error = String(err?.message ?? err)
+        return { ok: false, error: 'read-failed', detail: cache.error }
+      }
     }
-  } catch (err) {
-    return { ok: false, error: 'read-failed', detail: String(err?.message ?? err) }
+    rec = cache.bySeq.get(n) ?? null
+  } else {
+    try {
+      for (const line of readFileSync(file, 'utf8').split('\n')) {
+        if (!line.trim()) continue
+        let row = null
+        try { row = JSON.parse(line) } catch { continue }
+        if (Number(row?.seq) === n) { rec = row; break }
+      }
+    } catch (err) {
+      return { ok: false, error: 'read-failed', detail: String(err?.message ?? err) }
+    }
   }
   // 中性状态，不是失败：该 seq 可能只是还没 flush 进 raw（折叠落盘是异步的），
   //   或在 raw 覆盖范围之外（当前轮/未折叠的步骤）。行内记 PENDING，稍后重试即可。
@@ -1992,11 +2070,25 @@ export function appendFoldCheckpoint(session, {
   summaryText = null,
 } = {}) {
   if (!session || typeof session.append !== 'function') throw new Error('appendFoldCheckpoint: session.append required')
-  const seqs = [...new Set((shadowedSeqs ?? []).filter((s) => Number.isFinite(s)))]
+  if (!Array.isArray(shadowedSeqs)) throw new Error('appendFoldCheckpoint: shadowedSeqs must be an array')
+  if (shadowedSeqs.some((s) => !Number.isFinite(s))) throw new Error('appendFoldCheckpoint: non-finite shadowedSeqs')
+  const rawSeqs = [...shadowedSeqs]
+  const seqs = [...new Set(rawSeqs)]
   if (seqs.length === 0) throw new Error('appendFoldCheckpoint: shadowedSeqs required')
+  if (seqs.length !== rawSeqs.length) throw new Error('appendFoldCheckpoint: duplicate shadowedSeqs')
   const text = String(transcript ?? '')
   const start = seqs[0]
   const end = seqs[seqs.length - 1]
+  // v1.10.77：先验证再落盘。compaction/summary 一旦写入就不可撤销；
+  // shadowedSeqs 必须逐项等于当前 surface 的 [start..end] 连续切片，否则在 compaction/start 之前拒绝。
+  const surf = session?.surface?.nodes
+  if (!Array.isArray(surf)) throw new Error('appendFoldCheckpoint: session.surface.nodes required for span preflight')
+  const si = surf.indexOf(start)
+  const ei = surf.indexOf(end)
+  const expected = si >= 0 && ei >= si ? surf.slice(si, ei + 1) : null
+  if (!expected || expected.length !== seqs.length || expected.some((s, i) => s !== seqs[i])) {
+    throw new Error('appendFoldCheckpoint: shadowedSeqs is not an exact contiguous current surface span')
+  }
   const lifecycleTurn = Number.isFinite(turn) ? turn : openTurnOf(session)
   const lifecycle = { compactionId, turn: lifecycleTurn }
   SELF_COMPACTION_IDS.add(compactionId)
@@ -2342,7 +2434,7 @@ export default {
       // v1.10 重启续传：本进程首见该会话且未折叠过 → 尝试从 surface 的自身折叠节点回填状态
       if (gate !== 'off' && st.foldText === '' && st.seedChecked !== true) {
         st.seedChecked = true
-        seedFoldState(session, surface, st, sid)
+        seedFoldState(session, surface, st, sid, ctrl?.segments === true)
       }
       // 【v1.10.6（协作 r7 §1 纠正）】本次折叠**前**的转录累计行数——必须
       //   ① 在 `st` 取到之后（此前引用 foldText 会落进 TDZ：`let foldText` 在下方几行才声明，
@@ -2353,6 +2445,7 @@ export default {
       const cumLinesBeforeEntry = st.foldText === '' ? 0 : st.foldText.split('\n').length
       // handler 局部副本：每次触发从该会话状态载入；折叠成功后写回（多会话不串扰）
       let foldSeq = st.foldSeq, foldText = stripSnapshotRows(st.foldText), foldRound = st.foldRound, foldedOnce = st.foldedOnce
+      let transcriptBudget = null // 本折预算审计；只有成功提交后才写入 fold-index/last-fold
       // 【v1.10.75】在飞期间发生过原生压缩（封存/换卷）⇒ 本次折叠的遮蔽区间与基线都已过期：
       //   提交会写出指向已被宿主总结掉的 seq 的 replace，或把旧卷拼回去。记下 epoch，提交前比对。
       const sealEpochAtEntry = Number(st.sealEpoch) || 0
@@ -2383,6 +2476,11 @@ export default {
       const ki = keepInjectOn(gate, ctrl) // v1.6 注入节点避让：快照始终在场 → 零 policy 补发
       // 遮蔽区间排除末端注入型节点（最新 runtime/policy 快照保留在 surface）——保转录纯度；
       // v1.6（ki）用精确判定（自身转录消息可遮蔽、只剔 DSH 注入）；v1.5 兼容用旧语义（任何 plugin user）
+      // v1.10.77：单段模式必须把旧自身转录节点一并替换；否则旧段留在 surface，
+      // 新转录又包含旧全文 ⇒ 同一份历史在真实请求里出现两遍（segments=true 迁移后首折即可复现）。
+      // keepInject 的分段保留布局只用于多段/standalone；单段改为整段合并。
+      const segmentsOn = !!(ctrl && ctrl.segments === true)
+      const preserveInjectLayout = segmentsOn || ctrl?.standalone === true
       const injTest = ki ? isDshInjected : isInjectedUser
       while (end >= 0 && injTest(entries[end].msg)) end -= 1
       if (end < 0) return { folded: false, reason: 'tail-injected' }
@@ -2409,14 +2507,34 @@ export default {
       //   新卷从它之后缀增 —— 这正是"封存这之前的 LOG 表，从边界开始缀增"。
       const freshVol = st.freshVolume === true
       if (freshVol) {
-        let lastOwn = -1
-        for (let i = 0; i < entries.length; i++) if (entries[i].msg && isOwnTranscript(entries[i].msg)) lastOwn = i
-        if (lastOwn + 1 > leadCut) leadCut = lastOwn + 1
-        // 注入节点永不遮蔽：边界之后若还有 runtime/policy 快照，从最后一条之后开始
-        for (let i = leadCut; i < entries.length; i++) if (entries[i].msg && injTest(entries[i].msg)) leadCut = i + 1
+        // 单段：新卷从 leadCut 已定位的宿主/系统边界之后开始，绝不再用 lastOwn 后移。
+        // 若保留窗口混有已封存旧 RCS checkpoint 及其前面的原始消息，后移会在首折留下冻结节点，
+        // 第二折整段合并时又因旧 foldSeq 不转录而永久丢失。旧 sealed own 随本次 replace 移除，
+        // 但 self 不转录 ⇒ 不会把已封存旧卷重新灌回上下文；前面的 retained 原始消息照常转录。
+        if (preserveInjectLayout) {
+          let lastOwn = -1
+          for (let i = 0; i < entries.length; i++) if (entries[i].msg && isOwnTranscript(entries[i].msg)) lastOwn = i
+          if (lastOwn + 1 > leadCut) leadCut = lastOwn + 1
+        }
+        // 多段/standalone：注入节点保留在表面，新段从最后一条注入之后缀增。
+        // 单段整段合并：注入节点不得把起点推到最后一条注入之后，否则原生压缩后保留窗口里
+        // 位于注入之前/之间的原始消息会在首折后留在表面、下一折被整体替换却未进入转录而丢失。
+        // 单段模式从宿主/系统边界之后整体折叠；runtime/skill 快照不被转录但可被替换。
+        if (preserveInjectLayout) {
+          for (let i = leadCut; i < entries.length; i++) if (entries[i].msg && injTest(entries[i].msg)) leadCut = i + 1
+        }
         if (leadCut > end) return { folded: false, reason: 'sealed-tail' } // 边界之后还没有可折的闭合前缀
       }
 
+      // v1.10.77：若折叠区间跨过 mid-surface 的 system/message（如动态 team/tool 指令），
+      // 单段 replace 无法只遮蔽其两侧而保留它。宁可本轮不折，也不把 system 指令静默删掉，
+      // 更不能把它从 shadowedSeqs 过滤后留下不连续跨度（旧故障即此，summary 先落盘 → 会话不可加载）。
+      const systemBarrier = entries.slice(leadCut, end + 1).find((e) => e.msg !== null && isNonTranscriptNode(e.msg))
+      if (systemBarrier) {
+        try { log('fold-skip', { trigger, step: stepNo, turn, sid, reason: 'system-in-span', seq: systemBarrier.seq }) } catch { /* ignore */ }
+        console.log(`[contextinjector] fold-skip trigger=${trigger} step=${stepNo} sid=${sid} reason=non-transcript-in-span seq=${systemBarrier.seq} role=${systemBarrier.msg?.role ?? '?'}（system/developer 节点位于替换跨度内，安全拒折）`)
+        return { folded: false, reason: 'system-in-span' }
+      }
       let shadowed = entries.slice(leadCut, end + 1).filter((e) => e.msg !== null && !isSystemNode(e.msg))
       // 轮号状态必须在 head 转录**之前**建立：head（首轮 user）先占 [ROUND] 1，增量行随后续号。
       // 【v1.10.75】新卷的 n = 继承来的 foldRound（封存时的最后轮号）⇒ 首条新行 = foldRound+1，不重头从 1。
@@ -2424,7 +2542,7 @@ export default {
       let headRows = []
       let headSeqs = []
       let headEntries = [] // v1.10.13：head 原始节点（多段转录下 head 也要被遮蔽，需要它们的原始字节计量）
-      if (ki) {
+      if (ki && preserveInjectLayout) {
         // 遮蔽候选截断在"最后一个 DSH 注入节点之后"：注入节点保持原位 seq（永不遮蔽），
         // 只遮蔽其后普通节点（含自身旧转录消息）→ runtime 快照始终在场 → DSH 不补发。
         // 首个 runtime 注入通常紧跟首条 user；修复后 DSH 不再新增注入 → 截断起点跨轮稳定，
@@ -2445,8 +2563,7 @@ export default {
           if (shadowed.length === 0) return { folded: false, reason: 'nothing-after-inject' } // 注入之后无普通节点可折（留给下一轮）
         }
       }
-      // 【v1.10.14 · 多段转录（control.segments，默认关）】开关必须在这里就读出来：下面的增量集合算法要分叉。
-      const segmentsOn = !!(ctrl && ctrl.segments === true)
+      // 【v1.10.14 · 多段转录（control.segments，默认关）】segmentsOn 已在注入布局判定处读出。
       // 增量集合 = "上次折叠之后要转录的节点"：
       //   单段（默认）：按 seq 判（`seq > foldSeq`）—— 旧转录节点的事件 seq 在日志**尾部**，
       //     必然被圈进来；旧行为正需要如此（它会被本次 replace 覆盖成"旧文本+新行"的累加转录）。
@@ -2457,7 +2574,27 @@ export default {
       //     replace 区间 = [74..139] ⇒ 段 1 从 surface 消失 ⇒ 表面只剩 head+段2（760B），
       //     而 foldText = head+段1+段2（1192B）⇒ 漂移守卫连拒四次（fold-errors: ownBytes=760 foldBytes=1192），
       //     该会话折叠停摆。⇒ 判据必须是**位置**，不是 seq。
+      // 单段新卷（foldText=''）：新卷起点由 leadCut 决定，必须把整个被替换区都转录；
+      // 不能再用旧卷的 foldSeq/resumeAfterSeq 过滤——原生摘要端之后、旧 RCS 封存边界之前的原始消息
+      // 会被替换却未转录而消失。多段/standalone 仍按 seq/最后自身段位置处理。
       let incremental = shadowed.filter((e) => e.seq > foldSeq) // 单调在场：只转录上次折叠后的新节点
+      if (freshVol && !preserveInjectLayout) {
+        // 单段新卷：foldText 为空（无活跃旧卷）时，从宿主边界起的整个替换区都是新卷原料；
+        // 有活跃自身基线时仍以 foldSeq 为界，避免把已并入 foldText 的旧内容重复转录。
+        incremental = foldText === '' ? [...shadowed] : shadowed.filter((e) => e.seq > foldSeq)
+      }
+      // 任何单段提交（不限 freshVol）：替换会覆盖整个 shadowed，而转录只取 seq > foldSeq 的新节点。
+      // 若活跃基线之前还存在未被基线涵括的普通消息（例如旧缺陷留下的 retained raw 在 active B 之前，
+      // 或 native 保留窗口中的旧 sealed own 与 raw 交错），不能一边整段替换一边不转录。
+      // 无法证明它们已并入 foldText 时安全拒折，保持 surface 原样；正常新代码路径不会产生该形状。
+      if (!preserveInjectLayout && foldText !== '') {
+        const uncovered = shadowed.find((e) => e.seq <= foldSeq && e.msg && !isOwnTranscript(e.msg) && !isDshInjected(e.msg))
+        if (uncovered) {
+          try { log('fold-skip', { trigger, step: stepNo, turn, sid, reason: 'fresh-baseline-uncovered', seq: uncovered.seq }) } catch { /* ignore */ }
+          console.log(`[contextinjector] fold-skip trigger=${trigger} step=${stepNo} sid=${sid} reason=fresh-baseline-uncovered seq=${uncovered.seq}（活跃基线之前存在未转录的普通消息，安全拒折）`)
+          return { folded: false, reason: 'fresh-baseline-uncovered', seq: uncovered.seq }
+        }
+      }
       if (segmentsOn) {
         let lastOwnIdx = -1
         for (let i = 0; i < shadowed.length; i++) if (shadowed[i].msg && isOwnTranscript(shadowed[i].msg)) lastOwnIdx = i
@@ -2647,6 +2784,65 @@ export default {
             ? headRows.concat(finalRows).join('\n')
             : (standaloneSeg ? finalRows.join('\n') : foldText + '\n' + finalRows.join('\n')))
 
+      // controlled-rewrite：在 drift 对账前做一次确定性规划，最终文本仍只提交一次。
+      // segments/standalone 的旧段留在 surface，不能在这里偷偷重写它们；显式回退旧行为。
+      const budgetBytes = transcriptBudgetBytesOf(ctrl)
+      const budgetKeepRounds = transcriptKeepRoundsOf(ctrl)
+      const budgetUnsupported = segmentsOn || standaloneSeg
+      let transcriptForCommit = transcript
+      let plannedFoldText = foldText
+      const transcriptPriorHash = hash256(foldText).slice(0, 16)
+      if (budgetBytes > 0 && !budgetUnsupported) {
+        const rawCache = {} // one read of raw/<sid>.jsonl per fold (planner may query 1000+ seqs)
+        const rawReader = (seq) => {
+          const n = Number(seq)
+          if (!Number.isFinite(n)) return { ok: false, error: 'bad-seq' }
+          // 实际读取 raw；单次默认 4000 字容量由模块按原文长度再校验。
+          // readRawEntry 会把 tool 块文本展平，返回 role/text/truncated 供模块 fail-closed。
+          const hit = readRawEntry(RAW_DIR, sid, n, 20000, rawCache)
+          if (!hit?.ok) return hit
+          const role = rawCache.bySeq?.get(n)?.msg?.role ?? null
+          return { ...hit, role, truncated: hit.text.length > 4000 }
+        }
+        const planned = planTranscriptBudget({
+          text: transcript,
+          currentRound: roundState.n,
+          budgetBytes,
+          keepRounds: budgetKeepRounds,
+          rawReader,
+        })
+        const r = planned?.report ?? {}
+        const degradedRows = Array.isArray(r.degradedRows) ? r.degradedRows : []
+        transcriptForCommit = typeof planned?.text === 'string' ? planned.text : transcript
+        // 不再独立 plan(foldText)：safe-partial 下它与整份 transcript 的候选集合可能不同。
+        // drift 改用上次成功提交的精确 hash（见下方 foldTextHash 分支）。
+        transcriptBudget = {
+          status: r.status ?? 'safe-partial',
+          budgetBytes,
+          keepRounds: budgetKeepRounds,
+          beforeBytes: r.beforeBytes ?? Buffer.byteLength(transcript, 'utf8'),
+          afterBytes: r.afterBytes ?? Buffer.byteLength(transcriptForCommit, 'utf8'),
+          savedBytes: r.savedBytes ?? 0,
+          shortfall: r.shortfall ?? 0,
+          priorTextHash: transcriptPriorHash,
+          committedHash: hash256(transcriptForCommit).slice(0, 16),
+          degradedRows,
+          degraded: degradedRows.length,
+          blocked: Array.isArray(r.blocked) ? r.blocked.slice(0, 200) : [],
+          blockedCounts: r.blockedCounts ?? {},
+          monotonic: r.monotonic ?? (degradedRows.length ? 'controlled-rewrite' : 'unchanged'),
+        }
+        console.log(`[contextinjector] transcript-budget status=${transcriptBudget.status} budget=${budgetBytes}B before=${transcriptBudget.beforeBytes}B after=${transcriptBudget.afterBytes}B saved=${transcriptBudget.savedBytes}B degraded=${degradedRows.length} shortfall=${transcriptBudget.shortfall}B monotonic=${transcriptBudget.monotonic}`)
+      } else if (budgetBytes > 0 && budgetUnsupported) {
+        transcriptBudget = {
+          status: 'disabled', budgetBytes, keepRounds: budgetKeepRounds,
+          beforeBytes: Buffer.byteLength(transcript, 'utf8'), afterBytes: Buffer.byteLength(transcript, 'utf8'),
+          savedBytes: 0, shortfall: 0, degradedRows: [], degraded: 0, blocked: [],
+          blockedCounts: { unsupportedMode: 1 }, monotonic: 'unchanged', reason: 'segments-or-standalone',
+        }
+        console.log('[contextinjector] transcript-budget skipped: segments/standalone mode (controlled-rewrite unsupported)')
+      }
+
       // 折叠检查点消息由 appendFoldCheckpoint 统一构造（compaction 生命周期的承载者）。
       // 【v1.10.13】多段转录：本段只承载"本次增量"，替换区间从"最后一个自身段节点之后"起算
       //   （旧段节点 seq === foldSeq ⇒ 不在增量内 ⇒ 不被覆盖、留在表面）。关闭时 = 旧行为（全部被遮蔽 seq）。
@@ -2669,19 +2865,41 @@ export default {
       //   （单段会话只有一个文本 ⇒ 与旧版逐字相同）。否则"末段 vs 整份 foldText"的必然差异会被误判成漂移、
       //   把多段会话的折叠直接拒绝掉。
       const ownTexts = []
+      // 【budget/hash 对账】封存卷（原生压缩换卷时已归档的旧卷）即使仍留在 surface 上，
+      //   也不属于当前卷的活基线（seedFoldState 同样跳过它）。若不排除，受控改写开启后
+      //   ownNodeText 会包含封存旧卷 ⇒ 与只含新卷的 foldText 的 hash 永远不等 ⇒ 换卷后
+      //   第二折起被 foldtext-drift 永久拒绝。这里按 seed 同口径（seq ≤ resumeAfterSeq 或
+      //   文本 hash 命中封存 volumes）跳过；旧卷原文仍在 sealed/ 下，不丢。
+      const driftSeal = readSealIndex(sid)
+      const driftFloor = Number.isFinite(driftSeal?.resumeAfterSeq) ? Number(driftSeal.resumeAfterSeq) : -1
+      const driftSealHashes = new Set((Array.isArray(driftSeal?.volumes) ? driftSeal.volumes : []).map((v) => v?.sha256).filter(Boolean))
       for (const e of entries) {
         if (e.msg && isOwnTranscript(e.msg)) {
           const t = blocksOf(e.msg).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
-          if (t) ownTexts.push(t)
+          if (!t) continue
+          const stripped = stripSnapshotRows(t)
+          if ((driftFloor >= 0 && e.seq <= driftFloor) || driftSealHashes.has(hash256(stripped))) continue
+          ownTexts.push(t)
         }
       }
       const ownNodeText = ownTexts.length > 0 ? stripSnapshotRows(ownTexts.join('\n')) : null
-      const head200 = foldText.slice(0, 200)
-      const foldTextDrift = ownNodeText !== null && foldText !== '' &&
-        !(ownNodeText === foldText || ownNodeText.startsWith(foldText) || foldText.startsWith(ownNodeText)) &&
-        !ownNodeText.includes(head200)
-      const foldTextDriftMinor = ownNodeText !== null && foldText !== '' && !foldTextDrift &&
-        !(ownNodeText === foldText || ownNodeText.startsWith(foldText) || foldText.startsWith(ownNodeText))
+      // controlled-rewrite 会改变旧文本长度/前缀，不能再靠独立预算投影做前缀猜测。
+      // 已提交 surface 必须与上次成功提交的精确 hash 一致；默认关闭仍走旧前缀对账。
+      const hashDrift = budgetBytes > 0 && !budgetUnsupported && foldText !== ''
+      // 旧会话升级：state 可能已有 foldText 但从未记录提交 hash。
+      // 仅在 surface 与 foldText 逐字一致时补全；有差异仍走 drift 拒绝，不能猜测。
+      if (hashDrift && !st.foldTextHash && ownNodeText === foldText) st.foldTextHash = hash256(ownNodeText)
+      const foldTextForDrift = plannedFoldText
+      const head200 = foldTextForDrift.slice(0, 200)
+      const ownNodeHash = ownNodeText === null ? null : hash256(ownNodeText)
+      // v1.10.77：重启 seed 已识别出历史遗留重复（旧段 + 含全文的新 checkpoint）时，
+      // 允许单段整段合并清理一次；多段/standalone 保留 flag，直到真正做单段提交。
+      const legacyDedupe = st.legacyDedupe === true && ownTexts.length > 1 && !segmentsOn && !standaloneSeg
+      const foldTextDrift = !legacyDedupe && ownNodeText !== null && foldText !== '' && (hashDrift
+        ? (!st.foldTextHash || ownNodeHash !== st.foldTextHash)
+        : (!(ownNodeText === foldTextForDrift || ownNodeText.startsWith(foldTextForDrift) || foldTextForDrift.startsWith(ownNodeText)) && !ownNodeText.includes(head200)))
+      const foldTextDriftMinor = !hashDrift && ownNodeText !== null && foldText !== '' && !foldTextDrift &&
+        !(ownNodeText === foldTextForDrift || ownNodeText.startsWith(foldTextForDrift) || foldTextForDrift.startsWith(ownNodeText))
       if (foldTextDriftMinor) {
         try { log('foldtext-drift-minor', { sid, trigger, step: stepNo, ownBytes: ownNodeText.length, foldBytes: foldText.length }) } catch { /* ignore */ }
         try { console.log('[contextinjector] foldtext-drift-minor sid=' + sid + ' own=' + ownNodeText.length + 'B fold=' + foldText.length + 'B (非致命差异：继续折叠)') } catch { /* ignore */ }
@@ -2697,7 +2915,7 @@ export default {
         console.log(`[contextinjector] foldtext-drift sid=${sid} own=${ownNodeText.length}B fold=${foldText.length}B (surface 旧转录与 foldText 不一致 ⇒ 本次不折，避免旧内容静默丢失)`)
         return { folded: false, reason: 'foldtext-drift' }
       }
-      const transcriptBytes = transcript.length
+      const transcriptBytes = transcriptForCommit.length
       // 【v1.10.25 · 经济性口径】四个"能对外讲的量"（此前只有 shrink，而它在单段模式下**结构上必然≈1**：
       //   被替换集合里含"上一版转录节点本身" ⇒ 等于拿转录比自己。实测 0.998 就是这么来的：
       //   它既不是"折叠只省了 0.2%"，也不是"折叠有效"，它只是**不含信息**）。
@@ -2707,7 +2925,9 @@ export default {
       //   foldRatio            appendedBytes / incrementalRawBytes（<1 才是省）
       const prevTranscriptBytes = (foldText === '' || standaloneSeg) ? 0 : foldText.length
       const incrementalRawBytes = rawNewBytes // 与微折门槛同源，避免两处口径漂移
-      const appendedBytes = Math.max(0, transcriptBytes - prevTranscriptBytes)
+      // 预算节省单列；旧 appended/foldRatio 仍表示本次新增行的净贡献，不把冷行重写偷换成新原料。
+      const budgetSavedBytes = transcriptBudget?.savedBytes ?? 0
+      const appendedBytes = Math.max(0, transcriptForCommit.length - prevTranscriptBytes + budgetSavedBytes)
       // 首折的 head 段原样保留（raw → transcript 同字节），字节中性：从分子剔除，分母本就不含它。
       const headRetainedBytes = foldText === '' ? headBytes : 0
       const foldRatio = incrementalRawBytes > 0
@@ -2725,16 +2945,21 @@ export default {
       //   增量折叠上结构性 >1（真机 5914%）——那是混合口径，不是压缩比。
       //   累计量仍以 transcriptBytes 原样保留；缺增量数据（老记录）时回退旧算式，保证字段恒为数值。
       const foldShrink = foldShrinkOf({ appendedBytes, incrementalRawBytes, headBytes: headRetainedBytes, transcriptBytes, shadowedBytes })
+      const transcriptHash = hash256(transcriptForCommit).slice(0, 16)
+      const monotonic = standaloneSeg ? 'segment'
+        : (budgetBytes > 0 && !budgetUnsupported && transcriptBudget?.monotonic === 'controlled-rewrite'
+          ? 'controlled-rewrite'
+          : (foldSeq >= 0 ? transcriptForCommit.startsWith(foldText) : 'first'))
       log('fold-attempt', {
         trigger, step: stepNo, turn, claimed, end, keepInject: ki ? 1 : 0,
         shadowedCount: shadowedSeqs.length, shadowedSeqs,
         headCount: headSeqs.length, headSeqs, headBytes, headRetainedBytes,
         incrementalCount: incremental.length, shadowedBytes,
         transcriptBytes, shrink: foldShrink, foldShrinkScope: 'this-fold(appended/incrementalRaw)',
+        ...(transcriptBudget ? { transcriptBudget } : {}),
         // v1.10.25 经济性口径（见上方注释）：真实请求体量 / 本次新原料 / 本次新增转录 / 本折压缩比
         prevTranscriptBytes, incrementalRawBytes, appendedBytes, foldRatio, cumRawAfter: cumRawAfter, cumRatio,
-        transcriptHash: hash256(transcript).slice(0, 16),
-        monotonic: standaloneSeg ? 'segment' : (foldSeq >= 0 ? transcript.startsWith(foldText) : 'first'),
+        transcriptHash, monotonic,
         lossy: mode !== 'off' ? 1 : 0, mode, aCount: stat?.a ?? 0, aFolded: stat?.folded ?? 0, aFallback: stat?.fallback ?? 0, aKeys: stat?.keys ?? 0,
         calls: stat?.calls ?? 0, ms: stat?.ms ?? 0, budgetHit: stat?.budgetHit === true, // v1.10.5 预算法统计（r9 ★必须-5：直接入字面量）
         fallbackReasons: stat?.fallbackReasons, maxCallsUsed: stat?.calls ?? 0, // v1.10.19 P5：回退原因分型（只含非零项）
@@ -2744,7 +2969,7 @@ export default {
         auxCalls: stat?.auxCalls, auxTokens: stat?.auxTokens, auxBilled: stat?.auxBilled,
         paybackHorizon: stat?.paybackHorizon, paybackEst: stat?.paybackEst, paybackMeasured: stat?.paybackMeasured, paybackSkipped: stat?.paybackSkipped,
       })
-      console.log(`[contextinjector] fold-attempt trigger=${trigger} step=${stepNo} turn=${turn} end=${end} shadowed=${shadowedSeqs.length} head=${headSeqs.length}${headSeqs.length ? '(' + headSeqs.join(',') + ')' : ''} +inc=${incremental.length} ${incrementalRawBytes}B->${appendedBytes}B ratio=${foldRatio === null ? '-' : foldRatio.toFixed(2)}/${cumRatio === null ? '-' : cumRatio.toFixed(2)} [累计转录 ${transcriptBytes}B] condense=${mode} monotonic=${foldSeq >= 0 ? transcript.startsWith(foldText) : 'first'}`)
+      console.log(`[contextinjector] fold-attempt trigger=${trigger} step=${stepNo} turn=${turn} end=${end} shadowed=${shadowedSeqs.length} head=${headSeqs.length}${headSeqs.length ? '(' + headSeqs.join(',') + ')' : ''} +inc=${incremental.length} ${incrementalRawBytes}B->${appendedBytes}B ratio=${foldRatio === null ? '-' : foldRatio.toFixed(2)}/${cumRatio === null ? '-' : cumRatio.toFixed(2)} [累计转录 ${transcriptBytes}B] condense=${mode} monotonic=${monotonic}`)
       // 【v1.10.20 · 真机事故】提交前的最后一道让路检查（覆盖**所有**触发路径：pre-step 直折不经 scheduleFold）：
       //   DSH compaction 在飞行中时提交 `surfaceOp replace` 会让它的总结作废
       //   （`compaction: session surface changed during summarization`）⇒ 本轮不折，下一轮再折，内容不丢。
@@ -2781,7 +3006,7 @@ export default {
           console.log(`[contextinjector] segments head 段已提交 seq=${segHeadPlan.startSeq}..${segHeadPlan.endSeq} ${segHeadPlan.text.length}B（首轮补录同时遮蔽 ⇒ 该段文本在请求里不再出现两遍）`)
         }
         appendFoldCheckpoint(session, {
-          transcript: segmentsOn ? segNewText : transcript,
+          transcript: segmentsOn ? segNewText : transcriptForCommit,
           shadowedSeqs,
           turn: trigger === 'pre-step' ? turn : null,
           shadowedBytes,
@@ -2790,7 +3015,7 @@ export default {
         })
         st.cumRawBytes = cumRawAfter
         foldSeq = shadowedSeqs[0] // 折叠消息占据 start seq；其后 append 的节点归下次增量
-        foldText = transcript
+        foldText = transcriptForCommit
         foldRound = roundState.n
         if (TEST_ROUND) foldedOnce = true
         // 多段转录：段号与"最后一段起点 seq"（段头编号与承接关系据此，重启 seed 也按此恢复）
@@ -2800,6 +3025,9 @@ export default {
         }
         // 写回 per-session 状态（同一 web 进程多会话互不串扰）
         st.foldSeq = foldSeq; st.foldText = foldText; st.foldRound = foldRound; st.foldedOnce = foldedOnce
+        // 供下一次 controlled-rewrite 精确对账；只有提交成功后才写。
+        st.foldTextHash = hash256(foldText)
+        if (st.legacyDedupe && !segmentsOn && !standaloneSeg) st.legacyDedupe = false
         // 【v1.10.75】新卷已落第一条检查点 ⇒ 卷边界生效，后续折叠恢复"边界之后"的常规增量语义
         if (freshVol) { st.freshVolume = false; st.vol = Number(st.vol) || 1 }
         const after = snapshotOf(session)
@@ -2809,14 +3037,14 @@ export default {
         //   本字段与 tools/measure-prompt-surface.mjs 的不变量判据互为交叉校验。
         const liveBytes = Array.isArray(after) ? after.reduce((a, e) => a + (Number(e.bytes) || 0), 0) : null
         rawAppend(sid, incremental) // raw 权威存证：每次成功折叠把被遮蔽增量原文全量落盘（无论是否 lossy）
-        log('fold-committed', { trigger, step: stepNo, after, liveBytes, incrementalRawBytes, appendedBytes, headRetainedBytes, foldRatio, cumRatio })
+        log('fold-committed', { trigger, step: stepNo, after, liveBytes, incrementalRawBytes, appendedBytes, headRetainedBytes, foldRatio, cumRatio, ...(transcriptBudget ? { transcriptBudget } : {}) })
         console.log(`[contextinjector] fold trigger=${trigger} @step${stepNo}: ${incrementalRawBytes}->${appendedBytes} B (${(1 / Math.max(1e-9, foldShrink)).toFixed(2)}x), round=${foldRound}${mode !== 'off' ? ` condense[${mode}]:[A]${stat?.folded ?? 0}/${stat?.a ?? 0}` : ''}`)
         // 【v1.10.5 ★必须-1】折叠索引（只追加，供 LogCompiler K 做 seq ↔ 转录累计行号双向溯源）
         
 try {
           // v1.10.13：多段转录下 head 段同属本次折叠的遮蔽范围 ⇒ 一并记入索引行（headSeqs 为附加字段）；
           //   shadowedSeqs 仍是"本次 replace 覆盖的 seq"（= 增量），cumLines 语义**不变**（全局累计行号）。
-          writeFoldIndex({ sid, trigger, foldSeq: shadowedSeqs[0], shadowedSeqs, headSeqs: segmentsOn ? headSeqs : [], cumBefore: cumLinesBeforeEntry, cumAfter: transcript.split('\n').length, shadowedBytes, transcriptBytes, liveBytes, appendedBytes, incrementalRawBytes })
+          writeFoldIndex({ sid, trigger, foldSeq: shadowedSeqs[0], shadowedSeqs, headSeqs: segmentsOn ? headSeqs : [], cumBefore: cumLinesBeforeEntry, cumAfter: transcriptForCommit.split('\n').length, shadowedBytes, transcriptBytes, liveBytes, appendedBytes, incrementalRawBytes, ...(transcriptBudget ? { monotonic, budget: transcriptBudget } : {}) })
         
 } catch (err) { console.error('[contextinjector] fold-index call failed:', err?.message ?? err) }
         persistLastFold({
@@ -2828,14 +3056,15 @@ try {
           condenseErrKind, // #9：condenseErr 的分型 enum（供 WebUI 如实展示错误类别）
           condenseErrResolved: condenseErrResolved || undefined, // 出过错但全段折叠成功 ⇒ 面板降级为提示而非报错
           shadowedBytes, transcriptBytes, shrink: foldShrink, foldShrinkScope: 'this-fold((appended-headRetained)/incrementalRaw)',
+          ...(transcriptBudget ? { transcriptBudget, budgetSavedBytes, budgetShrinkScope: 'cold-rows' } : {}),
           // 【v1.10.25】`shrink` 保留（面板/历史消费方零改动），但它**不是收益指标**：单段模式下
           //   被替换集含上一版转录节点本身 ⇒ 结构上恒 ≈1（实测 0.998）。真正的收益看下面四个量：
           liveBytes, incrementalRawBytes, appendedBytes, headRetainedBytes, foldRatio, cumRatio,
           headSeqs, headBytes, // v1.10.1：本次折叠补录的头部节点；v1.10.13 起多段转录下该段**同时被遮蔽**（不再重复）
-          transcriptHash: hash256(transcript).slice(0, 16),
+          transcriptHash,
           // v1.10.13 多段转录：新增 `segments`/`segCount`（`full` 仍 = 全部段按序拼接 ⇒ 面板与协作方零改动）
           segments: segMeta ?? undefined, segCount: segMeta ? segMeta.length : undefined,
-          monotonic: standaloneSeg ? 'segment' : (foldSeq >= 0 ? transcript.startsWith(foldText) : 'first'),
+          monotonic,
           lossy: mode !== 'off' ? 1 : 0, aCount: stat?.a ?? 0, aFolded: stat?.folded ?? 0, aFallback: stat?.fallback ?? 0, aKeys: stat?.keys ?? 0,
           calls: stat?.calls ?? 0, ms: stat?.ms ?? 0, budgetHit: stat?.budgetHit === true, // v1.10.7 预算法统计（此处是第二个 persistLastFold 字面量，v1.10.5 的补丁只落在第一个）
           fallbackReasons: stat?.fallbackReasons, // v1.10.19 P5：本折回退原因分型（compact/short/empty/noShrink/llmErr/payloadGate/maxCalls/budgetMs）
@@ -2844,10 +3073,10 @@ try {
           // v1.10.23 经济性：与第一个 persist 字面量保持同源（历史上这里漏打过补丁，故两处都写）
           auxCalls: stat?.auxCalls, auxTokens: stat?.auxTokens, auxBilled: stat?.auxBilled,
           paybackHorizon: stat?.paybackHorizon, paybackEst: stat?.paybackEst, paybackMeasured: stat?.paybackMeasured, paybackSkipped: stat?.paybackSkipped,
-          preview: transcript.slice(0, 400), // 注入内容预览（前 400 字符，供 WebUI 展示；完整消息在会话 surface 内）
-          tailPreview: transcript.slice(-300), // 尾部增量预览：用于确认折叠持续更新到最新轮
+          preview: transcriptForCommit.slice(0, 400), // 注入内容预览（前 400 字符，供 WebUI 展示；完整消息在会话 surface 内）
+          tailPreview: transcriptForCommit.slice(-300), // 尾部增量预览：用于确认折叠持续更新到最新轮
           afterNodes: after, // 折叠后请求的消息结构（role/src/bytes/hash）——核验"该看的在、不该看的无"
-          full: transcript, // 转录全文（供面板结构化渲染；单条消息量级小）
+          full: transcriptForCommit, // 转录全文（供面板结构化渲染；单条消息量级小）
         })
         // #5 压缩器IO比（2026-09-10 口径重写）：折叠成功后记一笔 inBytes/outBytes/ratio（不再传 S）。
         try {
@@ -3053,7 +3282,8 @@ try {
       // 宁可这次重复注入，也不要进入"知道丢了但不知道丢在哪"的状态。
       if (!wrote) return { sealed: false, reason: 'index-write-failed', v, boundary, boundaryFrom: b.source, resumeAfterSeq, baseRound }
       // 新卷（顺序：先把落盘做成功，再动内存基线）
-      st.foldText = ''
+        st.foldText = ''
+        st.foldTextHash = null
       st.foldSeq = resumeAfterSeq
       st.lastSegSeq = resumeAfterSeq
       st.segCount = 0
@@ -3154,4 +3384,4 @@ try {
   },
 }
 // 测试/诊断句柄（named export 不影响 cordis 按 default 加载插件）
-export { writeFoldIndex, condenseMode, perSessionMode, condenseText, callIndexFromEvents, isToolResultMsg, toolResultCallId, toolVerdictTag, boundedPreview, rawPtrMinBytesOf, extractKeys, applyCondense, guardText, restoreText, verifyAgainstSource, occursWhole, rawAppend, sanitizeSid, llmOf, resolveCondenseRoute, llmText, minBytesOf, keepInjectOn, isDshInjected, isInjectedUser, foldAtTurnEndOn, foldGateOpen, foldJoinTimeoutMs, foldMinShadowBytesOf, nativeCompactionResetOn, transcribeIncremental, enterFoldInflight, exitFoldInflight, foldInflightFile, paybackOf, paybackMeasured, messageBytes, blockTextOf }
+export { writeFoldIndex, condenseMode, perSessionMode, condenseText, callIndexFromEvents, isToolResultMsg, toolResultCallId, toolVerdictTag, boundedPreview, rawPtrMinBytesOf, extractKeys, applyCondense, guardText, restoreText, verifyAgainstSource, occursWhole, rawAppend, sanitizeSid, llmOf, resolveCondenseRoute, llmText, minBytesOf, keepInjectOn, isDshInjected, isInjectedUser, foldAtTurnEndOn, foldGateOpen, foldJoinTimeoutMs, foldMinShadowBytesOf, nativeCompactionResetOn, transcribeIncremental, enterFoldInflight, exitFoldInflight, foldInflightFile, paybackOf, paybackMeasured, messageBytes, blockTextOf, seedFoldState }

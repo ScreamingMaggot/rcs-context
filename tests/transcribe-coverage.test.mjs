@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..')
 const root = mkdtempSync(join(tmpdir(), 'rcs-cov-'))
 for (const d of ['web', 'condense', 'toolfold']) mkdirSync(join(root, d), { recursive: true })
-for (const [sub, f] of [['web', 'contextinjector.mjs'], ['condense', 'chunk.mjs'], ['condense', 'ivr.mjs'], ['toolfold', 'toolfold.mjs']]) {
+  for (const [sub, f] of [['web', 'contextinjector.mjs'], ['web', 'transcript-budget.mjs'], ['condense', 'chunk.mjs'], ['condense', 'ivr.mjs'], ['toolfold', 'toolfold.mjs']]) {
   copyFileSync(join(SRC, sub, f), join(root, sub, f))
 }
 // transcribeIncremental 等已在源文件末尾集中导出 ⇒ 直接导入临时副本（不改仓库源文件）

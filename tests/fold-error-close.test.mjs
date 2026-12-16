@@ -10,6 +10,7 @@ function makeSession({ failOn = null } = {}) {
   let seq = 0
   return {
     events,
+    surface: { nodes: [10, 11, 12] },
     append(type, data, meta) {
       if (failOn && type === failOn) throw new Error('boom-' + type)
       const e = { seq: seq++, type, data, meta }
