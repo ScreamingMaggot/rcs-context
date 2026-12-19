@@ -74,6 +74,14 @@ window.__ModuleLoader__.load({
 			".ci-r .ci-role{color:rgba(198,160,255,.95)}",
 			".ci-t{border-left:none;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px;padding:1px 2px;margin:2px 0}",
 			".ci-t-ok{color:#58c46b}",".ci-t-err{color:#ff6b6b}",
+			// [Tgroup] 工具组：独立的派生记忆块。中性边框/底色 + DSW 明暗语义 token，绝不沿用 AI 灰杠或 [T] 的绿/红状态色。
+			".ci-g{border-left:2px solid var(--dsw-alias-border-l2,rgba(127,127,150,.38));background:rgba(127,127,150,.055);border-radius:0 8px 8px 0;padding:5px 10px 5px 11px;margin:4px 0;color:var(--dsw-alias-label-primary,#e7e7ee)}",
+			".ci-ghd{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;margin-bottom:2px}",
+			".ci-gtag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.08em;line-height:18px;padding:0 7px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,150,.3));background:rgba(127,127,150,.1);color:var(--dsw-alias-label-primary,#e7e7ee)}",
+			".ci-gsafe{font-size:10px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.78))}",
+			".ci-gmeta{font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:10px;line-height:18px;padding:0 6px;border-radius:5px;background:rgba(127,127,150,.07);color:var(--dsw-alias-label-secondary,rgba(180,180,195,.8))}",
+			".ci-gbytes{margin-left:auto;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:10px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.8))}",
+			".ci-gtext{margin-top:2px;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px;line-height:1.5;color:var(--dsw-alias-label-primary,#e7e7ee);white-space:pre-wrap;word-break:break-word;cursor:pointer}",
 			".ci-role{font-size:10px;font-weight:700;letter-spacing:.08em;margin-right:6px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.7))}",
 			".ci-text{white-space:pre-wrap;word-break:break-word;cursor:pointer}",
 			".ci-clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}",
@@ -101,6 +109,54 @@ window.__ModuleLoader__.load({
 			".cim-on{border-color:rgba(100,140,255,.65);background:rgba(100,140,255,.13)}",
 			".cim-hint{color:var(--dsw-alias-label-secondary,rgba(180,180,195,.6));font-size:10px;flex:none}",
 			".ci-chart{width:100%;height:110px;display:block;background:rgba(127,127,150,.04);border-radius:8px;margin-top:4px}",
+// ===== 上下文构成 / 趋势可视化（v1.11）：堆叠条、图例、预算 pill、按轮次与按折叠趋势 =====
+			".ci-vmetrics{display:flex;flex-wrap:wrap;gap:3px 12px;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px;margin:2px 0 4px;font-variant-numeric:tabular-nums}",
+			".ci-vmetrics b{font-weight:650;color:var(--dsw-alias-label-primary,#e7e7ee)}",
+			".ci-vizbar{display:flex;width:100%;height:18px;border-radius:6px;overflow:hidden;background:rgba(127,127,150,.1);border:1px solid var(--dsw-alias-border-l2,rgba(127,127,150,.22));box-sizing:border-box;margin:7px 0 8px}",
+			".ci-vseg{display:block;height:100%;min-width:1px;transition:width .2s ease}",
+			".ci-cat-user{background:#5b9cff}.ci-cat-assistant{background:#4caf72}.ci-cat-tools{background:#e7a13a}.ci-cat-injected{background:#9b7fe3}.ci-cat-other{background:#8d97a8}.ci-cat-system{background:#e06c9f}",
+			".ci-vlegend{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:3px 12px}",
+			".ci-vrow{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;line-height:1.5}",
+			".ci-swatch{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}",
+			".ci-vlb{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+			".ci-vnum{flex:none;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-variant-numeric:tabular-nums;font-size:10.5px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.78))}",
+			".ci-vpill{display:inline-flex;align-items:center;border-radius:999px;padding:0 8px;line-height:18px;font-size:10px;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);border:1px solid rgba(127,127,150,.38);color:var(--dsw-alias-label-secondary,rgba(180,180,195,.88));white-space:nowrap;font-weight:600;letter-spacing:.01em}",
+			".ci-vpill-met{border-color:rgba(76,175,114,.55);background:rgba(76,175,114,.12);color:#56bd7c}",
+			".ci-vpill-safe-partial{border-color:rgba(231,161,58,.58);background:rgba(231,161,58,.13);color:#f0b65c}",
+			".ci-vpill-blocked-over-budget{border-color:rgba(255,99,99,.72);background:rgba(255,99,99,.16);color:#ff8b8b}",
+			".ci-vpill-disabled{border-color:rgba(127,127,150,.38);background:rgba(127,127,150,.09);color:var(--dsw-alias-label-secondary,rgba(180,180,195,.82))}",
+			".ci-vbudget{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0 2px}",
+			".ci-vchips{display:flex;flex-wrap:wrap;gap:3px 5px;margin-top:4px}",
+			".ci-vchip{font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:10px;padding:0 6px;border-radius:5px;border:1px solid rgba(127,127,150,.28);color:var(--dsw-alias-label-secondary,rgba(180,180,195,.82));line-height:17px;white-space:nowrap}",
+			".ci-vchip-blocked{border-color:rgba(255,99,99,.4);background:rgba(255,99,99,.07);color:inherit}",
+			".ci-vchip-degraded{border-color:rgba(231,161,58,.42);background:rgba(231,161,58,.08);color:inherit}",
+			".ci-vsub{margin-top:5px;font-size:10px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.72));line-height:1.45;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);word-break:break-word}",
+			".ci-vtabs{display:inline-flex;gap:2px;padding:2px;border-radius:7px;background:rgba(127,127,150,.09);margin:8px 0 2px}",
+			".ci-vtab{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.82));font:inherit;font-size:11px;padding:2px 10px;border-radius:5px;cursor:pointer;line-height:18px}",
+			".ci-vtab:hover{background:rgba(127,127,150,.1)}",
+			".ci-vtab.on{background:rgba(100,140,255,.17);color:var(--dsw-alias-label-primary,#e7e7ee);font-weight:600;box-shadow:0 0 0 1px rgba(100,140,255,.3) inset}",
+			".ci-vtrend{margin-top:5px}",
+			".ci-vtmeta{font-size:10.5px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.76));margin-bottom:5px;line-height:1.45}",
+			".ci-vroundplot{display:flex;align-items:stretch;gap:2px;height:146px;padding:4px 2px 0;border-radius:8px;background:rgba(127,127,150,.04);overflow-x:auto;overflow-y:hidden;box-sizing:border-box}",
+			".ci-vcol{flex:1 1 0;min-width:9px;max-width:34px;display:flex;flex-direction:column;min-height:0;height:100%}",
+			".ci-vstack{flex:1 1 auto;display:flex;flex-direction:column-reverse;justify-content:flex-start;min-height:0;width:100%;background:rgba(127,127,150,.07);border-radius:3px 3px 0 0;overflow:hidden}",
+			".ci-vstack .ci-vseg{width:100%;min-height:1px;flex:none;transition:none}",
+			".ci-vxl{flex:none;height:15px;text-align:center;font-size:8.5px;line-height:15px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.68));font-variant-numeric:tabular-nums;font-family:var(--ds-font-family-code,ui-monospace,Consolas,monospace);overflow:hidden}",
+			".ci-vseries{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:6px;font-size:10px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.76))}",
+			".ci-vfs{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}",
+			".ci-vfsw{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}",
+			".ci-vfb-transcript{background:#5b9cff}.ci-vfb-live{background:#35b9ad}.ci-vfb-raw{background:#9b7fe3}.ci-vfb-saved{background:#4caf72}",
+			".ci-vplotcore{position:relative;height:148px;padding:4px 2px 4px;border-radius:8px;background:rgba(127,127,150,.04);box-sizing:border-box}",
+			".ci-vfcols{position:relative;z-index:1;display:flex;align-items:stretch;gap:2px;height:100%;overflow-x:auto;overflow-y:hidden}",
+			".ci-vfgroup{flex:1 1 0;min-width:12px;max-width:34px;display:flex;flex-direction:column;min-height:0}",
+			".ci-vfbars{flex:1 1 auto;min-height:0;display:flex;align-items:flex-end;gap:1px}",
+			".ci-vfbar{flex:1 1 0;min-width:0;display:block;border-radius:2px 2px 0 0;min-height:1px;transition:height .2s ease}",
+			".ci-vmarkrow{flex:none;height:14px;line-height:14px;text-align:center;font-size:8px;color:var(--dsw-alias-label-secondary,rgba(180,180,195,.7));font-family:var(--ds-font-family-code,ui-monospace,Consolas,monospace);overflow:hidden}",
+			".ci-vmark-met{color:#56bd7c}.ci-vmark-safe-partial{color:#f0b65c}.ci-vmark-blocked-over-budget{color:#ff7b7b}.ci-vmark-disabled{color:rgba(150,155,170,.8)}",
+			".ci-vbudline{position:absolute;left:0;right:0;border-top:1px dashed rgba(231,161,58,.8);pointer-events:none;z-index:0;height:0}",
+			".ci-vbudline span{position:absolute;right:3px;top:-14px;font-size:8.5px;line-height:12px;color:#e7a13a;background:rgba(127,127,150,.1);border-radius:3px;padding:0 3px;font-family:var(--ds-font-family-code,ui-monospace,Consolas,monospace);white-space:nowrap}",
+			".ci-vempty{padding:4px 0}",
+			"@media (prefers-color-scheme:light){.ci-cat-user{background:#3478e0}.ci-cat-assistant{background:#2e9a56}.ci-cat-tools{background:#c47a0c}.ci-cat-injected{background:#7957d1}.ci-cat-other{background:#69758a}.ci-cat-system{background:#c94a7d}.ci-vpill-met{color:#237a41}.ci-vpill-safe-partial{color:#9a5a00}.ci-vpill-blocked-over-budget{color:#b42323}.ci-vmark-met{color:#237a41}.ci-vmark-safe-partial{color:#9a5a00}.ci-vmark-blocked-over-budget{color:#b42323}.ci-vbudline span{color:#9a5a00}.ci-vfb-transcript{background:#3478e0}.ci-vfb-live{background:#16877e}.ci-vfb-raw{background:#7957d1}.ci-vfb-saved{background:#2e9a56}}",
 			// 【在飞折叠】「上一轮输出压缩中…」脉冲点（琥珀 = 面板既有的警示色相，与绿=就绪/灰=停区分）
 			".ci-pulse{width:8px;height:8px;border-radius:50%;flex:none;background:#ffb454;box-shadow:0 0 8px rgba(255,180,84,.75);animation:ci-pulse 1.1s ease-in-out infinite}",
 			"@keyframes ci-pulse{0%,100%{opacity:.35;transform:scale(.82)}50%{opacity:1;transform:scale(1.12)}}",
@@ -312,6 +368,415 @@ window.__ModuleLoader__.load({
 			"@media (prefers-color-scheme:light){.mem-edge{stroke:rgba(60,75,110,.5)}.mem-edge.shared{stroke:rgba(40,90,215,.8);stroke-width:1.6}.mem-edge.origin{stroke:rgba(110,70,205,.8)}.mem-edge.private{stroke:rgba(25,145,70,.85)}.mem-edge.member{stroke:rgba(90,100,120,.45)}.mem-node circle,.mem-node rect{fill:rgba(90,105,130,.16);stroke:rgba(60,75,105,.75)}.mem-node.workspace rect{fill:rgba(50,95,215,.14);stroke:rgba(40,90,215,.95)}.mem-node.session circle{fill:rgba(25,145,70,.12);stroke:rgba(25,145,70,.9)}.mem-node.fact.constraint circle{fill:rgba(200,140,30,.25);stroke:#b7791f}.mem-node.fact.state circle{fill:rgba(40,110,220,.2);stroke:#2b6cd4}.mem-node.fact.task circle{fill:rgba(120,85,200,.22);stroke:#6d4bc0}.mem-node.fact.history circle{fill:rgba(100,110,125,.18);stroke:#5d6674}.mem-node .mem-ring{stroke:rgba(40,90,215,.7)}.mem-node-label{fill:#1b1f27}.mem-fact-label{fill:#3a4150}.mem-focus-ring{stroke:#1b64c8}}",
 			"@media (prefers-reduced-motion:reduce){.ci-switch,.ci-caret,.cim-chip{transition:none}.ci-pulse{animation:none;opacity:.9}}"
 		].join("");
+		// v1.10.85 · Inject panel redesign stylesheet (kept beside the legacy shared .ci-* rules so memory UI is untouched)
+		var INJ_CSS = `
+/* ===== v1.10.85 · Inject panel redesign (scoped to .inj-root) ===== */
+.ci-root.inj-root{
+ --ci-card:var(--dsw-alias-bg-layer-1,#1f2025);
+ --ci-line:var(--dsw-alias-border-l2,rgba(255,255,255,.09));
+ --ci-line-strong:var(--dsw-alias-border-l3,rgba(255,255,255,.15));
+ --ci-text:#f3f4f8; --ci-mut:#b3b9c5; --ci-dim:#858c99;
+ --ci-tile:rgba(127,127,150,.11);
+ --ci-tile-hover:rgba(127,127,150,.17);
+ --ci-inset:rgba(0,0,0,.18);
+ --ci-shadow:0 10px 28px rgba(0,0,0,.18);
+ --ci-blue:#6ea8ff; --ci-blue-bg:rgba(110,168,255,.13); --ci-blue-line:rgba(110,168,255,.35);
+ --ci-green:#57ca91; --ci-green-bg:rgba(87,202,145,.11); --ci-green-line:rgba(87,202,145,.32);
+ --ci-amber:#e8ad55; --ci-amber-bg:rgba(232,173,85,.11); --ci-amber-line:rgba(232,173,85,.33);
+ --ci-red:#ff8585; --ci-red-bg:rgba(255,120,120,.11); --ci-red-line:rgba(255,120,120,.34);
+ --ci-violet:#b5a0ff; --ci-violet-bg:rgba(181,160,255,.11); --ci-violet-line:rgba(181,160,255,.32);
+ --ci-teal:#5ecbc4; --ci-teal-bg:rgba(94,203,196,.10); --ci-teal-line:rgba(94,203,196,.32);
+ --ci-ink-on-accent:#0a1322;
+ --ci-cat-user:#6ea8ff; --ci-cat-assistant:#57ca91; --ci-cat-tools:#e8ad55; --ci-cat-injected:#b5a0ff; --ci-cat-other:#8f9aae; --ci-cat-system:#e578a9;
+ --ci-mono:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);
+ max-width:1360px; margin:0 auto; padding:18px 20px 28px; box-sizing:border-box;
+ color:var(--ci-text); font-size:13px; line-height:1.55;
+}
+@media (prefers-color-scheme:light){
+ .ci-root.inj-root{
+  --ci-text:#182030; --ci-mut:#566176; --ci-dim:#7d8799;
+  --ci-tile:rgba(24,44,84,.045); --ci-tile-hover:rgba(24,44,84,.075); --ci-inset:rgba(24,44,84,.035);
+  --ci-shadow:0 7px 22px rgba(25,35,60,.07);
+  --ci-blue:#2f6fdb; --ci-blue-bg:rgba(47,111,219,.085); --ci-blue-line:rgba(47,111,219,.3);
+  --ci-green:#1b8757; --ci-green-bg:rgba(27,135,87,.085); --ci-green-line:rgba(27,135,87,.28);
+  --ci-amber:#9d6411; --ci-amber-bg:rgba(157,100,17,.09); --ci-amber-line:rgba(157,100,17,.28);
+  --ci-red:#c63c3c; --ci-red-bg:rgba(198,60,60,.08); --ci-red-line:rgba(198,60,60,.26);
+  --ci-violet:#6a52c7; --ci-violet-bg:rgba(106,82,199,.085); --ci-violet-line:rgba(106,82,199,.28);
+  --ci-teal:#0d827e; --ci-teal-bg:rgba(13,130,126,.085); --ci-teal-line:rgba(13,130,126,.28);
+  --ci-ink-on-accent:#fff;
+  --ci-cat-user:#3f7fe0; --ci-cat-assistant:#2e9a56; --ci-cat-tools:#c47a0c; --ci-cat-injected:#7957d1; --ci-cat-other:#69758a; --ci-cat-system:#c94a7d;
+ }
+}
+.ci-root.inj-root *{box-sizing:border-box}
+.ci-root.inj-root h1{margin:0;font-size:23px;line-height:1.25;font-weight:720;letter-spacing:-.02em;color:var(--ci-text)}
+.ci-root.inj-root p{margin:0}
+.ci-root.inj-root button{font-family:inherit}
+.ci-root.inj-root button:focus-visible,.ci-root.inj-root input:focus-visible,.ci-root.inj-root summary:focus-visible{outline:2px solid var(--ci-blue);outline-offset:2px}
+.inj-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:22px 24px;border:1px solid var(--ci-line);border-radius:20px;overflow:hidden;background:radial-gradient(520px 180px at 0% 0%,var(--ci-blue-bg),transparent 72%),radial-gradient(380px 200px at 100% 0%,var(--ci-violet-bg),transparent 74%),var(--ci-card);box-shadow:var(--ci-shadow)}
+.inj-hero::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,var(--ci-blue),var(--ci-teal) 55%,var(--ci-violet));opacity:.86}
+.inj-hero.is-off::before{background:var(--ci-line-strong);opacity:.7}
+.inj-hero-main{display:flex;align-items:flex-start;gap:14px;min-width:0}
+.inj-logo{width:46px;height:46px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ci-blue);background:var(--ci-blue-bg);border:1px solid var(--ci-blue-line)}
+.inj-hero-text{min-width:0}
+.inj-eyebrow{font-size:9.5px;line-height:1.5;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ci-dim);margin-bottom:2px}
+.inj-hero-sub{margin-top:5px;font-size:12px;line-height:1.65;color:var(--ci-mut);max-width:640px}
+.inj-hero-actions{display:flex;align-items:center;gap:10px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.inj-status-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;border:1px solid var(--ci-line);background:var(--ci-tile);color:var(--ci-mut);font-size:11px;font-weight:620;line-height:1.5;white-space:nowrap;cursor:default}
+.inj-status-dot{width:7px;height:7px;border-radius:50%;background:var(--ci-dim);flex:none}
+.inj-status-pill.is-on{color:var(--ci-green);border-color:var(--ci-green-line);background:var(--ci-green-bg)}
+.inj-status-pill.is-on .inj-status-dot{background:var(--ci-green);box-shadow:0 0 0 3px var(--ci-green-bg)}
+.inj-status-pill.is-busy{color:var(--ci-amber);border-color:var(--ci-amber-line);background:var(--ci-amber-bg)}
+.inj-status-pill.is-busy .inj-status-dot{background:var(--ci-amber);animation:inj-pulse 1.2s ease-in-out infinite}
+.inj-status-pill.is-danger{color:var(--ci-red);border-color:var(--ci-red-line);background:var(--ci-red-bg)}
+.inj-status-pill.is-danger .inj-status-dot{background:var(--ci-red)}
+.inj-status-pill.is-off{color:var(--ci-mut)}
+.inj-status-pill.is-off .inj-status-dot{background:var(--ci-dim)}
+.inj-master{display:inline-flex;align-items:center;gap:10px;padding:7px 10px 7px 14px;border:1px solid var(--ci-line-strong);border-radius:999px;background:var(--ci-tile);color:var(--ci-mut);font-size:11.5px;line-height:1.5;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+.inj-master:hover:not(:disabled){border-color:var(--ci-blue-line);color:var(--ci-text)}
+.inj-master:disabled{opacity:.5;cursor:default}
+.inj-master-text b{margin-left:5px;font-weight:650;color:var(--ci-text)}
+.inj-master.is-on{border-color:var(--ci-blue-line);background:var(--ci-blue-bg);color:var(--ci-mut)}
+.inj-master-track{width:34px;height:19px;border-radius:999px;border:1px solid var(--ci-line-strong);background:var(--ci-inset);padding:2px;display:flex;align-items:center;flex:none;transition:background .18s ease,border-color .18s ease}
+.inj-master-thumb{display:block;width:13px;height:13px;border-radius:50%;background:var(--ci-dim);transition:transform .18s ease,background .18s ease}
+.inj-master.is-on .inj-master-track{background:var(--ci-blue-bg);border-color:var(--ci-blue-line)}
+.inj-master.is-on .inj-master-thumb{transform:translateX(15px);background:var(--ci-blue)}
+.inj-switch{appearance:none;width:38px;height:22px;padding:2px;border-radius:999px;border:1px solid var(--ci-line-strong);background:var(--ci-inset);position:relative;display:inline-flex;align-items:center;cursor:pointer;flex:none;transition:background .18s ease,border-color .18s ease}
+.inj-switch-thumb{display:block;width:16px;height:16px;border-radius:50%;background:var(--ci-dim);transition:transform .18s ease,background .18s ease;box-shadow:0 1px 3px rgba(0,0,0,.22)}
+.inj-switch.is-on{background:var(--ci-blue-bg);border-color:var(--ci-blue-line)}
+.inj-switch.is-on .inj-switch-thumb{transform:translateX(16px);background:var(--ci-blue)}
+.inj-switch:disabled{opacity:.5;cursor:default}
+.inj-alerts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.inj-alert{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:12px;border:1px solid var(--ci-red-line);background:linear-gradient(90deg,var(--ci-red-bg),var(--ci-card) 78%);box-shadow:var(--ci-shadow)}
+.inj-alert.is-warn{border-color:var(--ci-amber-line);background:linear-gradient(90deg,var(--ci-amber-bg),var(--ci-card) 78%)}
+.inj-alert-ico{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;font-size:12px;font-weight:800;color:var(--ci-red);border:1px solid var(--ci-red-line);background:var(--ci-red-bg);margin-top:1px}
+.inj-alert.is-warn .inj-alert-ico{color:var(--ci-amber);border-color:var(--ci-amber-line);background:var(--ci-amber-bg)}
+.inj-alert-body{flex:1;min-width:0}
+.inj-alert-title{font-size:12px;font-weight:660;line-height:1.5}
+.inj-alert-detail{margin-top:2px;font-size:11.5px;line-height:1.55;color:var(--ci-mut);word-break:break-word}
+.inj-alert-actions{display:flex;align-items:center;gap:6px;flex:none}
+.inj-btn{appearance:none;border:1px solid var(--ci-line-strong);background:var(--ci-tile);color:var(--ci-text);border-radius:8px;padding:6px 11px;font-size:11.5px;line-height:1.45;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.inj-btn:hover:not(:disabled){border-color:var(--ci-blue-line);background:var(--ci-blue-bg);color:var(--ci-text)}
+.inj-btn:disabled{opacity:.45;cursor:default}
+.inj-btn.is-small{padding:4px 9px;font-size:11px}
+.inj-btn.is-ghost{background:transparent}
+.inj-btn.is-ghost:hover:not(:disabled){background:var(--ci-tile-hover)}
+.inj-layout{display:grid;grid-template-columns:minmax(0,1fr) 382px;gap:16px;align-items:start;margin-top:16px}
+.inj-main,.inj-rail{min-width:0;max-height:calc(100vh - 204px);overflow-y:auto;overscroll-behavior:contain;padding:2px 6px 22px 2px;scrollbar-width:thin;scrollbar-color:var(--ci-line-strong) transparent}
+.inj-main::-webkit-scrollbar,.inj-rail::-webkit-scrollbar{width:8px}
+.inj-main::-webkit-scrollbar-thumb,.inj-rail::-webkit-scrollbar-thumb{background:var(--ci-line-strong);border-radius:999px}
+.inj-main::-webkit-scrollbar-track,.inj-rail::-webkit-scrollbar-track{background:transparent}
+@media (max-width:1020px){
+ .inj-layout{grid-template-columns:minmax(0,1fr)}
+ .inj-main,.inj-rail{max-height:none;overflow:visible;padding-right:2px}
+}
+@media (max-width:700px){
+ .ci-root.inj-root{padding:12px 12px 22px}
+ .inj-hero{flex-direction:column;align-items:flex-start;padding:18px;gap:14px}
+ .inj-hero-actions{width:100%;justify-content:space-between}
+ .inj-kpis,.inj-viz-metrics,.inj-ivr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .inj-vlegend,.inj-root .ci-vlegend{grid-template-columns:minmax(0,1fr)}
+ .inj-cols-core{grid-template-columns:minmax(0,1fr)!important}
+}
+.inj-card{position:relative;min-width:0;margin:0 0 16px;padding:16px 18px;border:1px solid var(--ci-line);border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.022),rgba(255,255,255,0) 72px),var(--ci-card);box-shadow:0 1px 0 rgba(255,255,255,.025) inset,var(--ci-shadow)}
+.inj-rail .inj-card:last-child{margin-bottom:0}
+.inj-card-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.inj-card-hd-r{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;flex:none}
+.inj-card-title{font-size:15px;line-height:1.35;font-weight:680;letter-spacing:-.01em;color:var(--ci-text)}
+.inj-card-desc{margin:-3px 0 12px;font-size:11.5px;line-height:1.65;color:var(--ci-mut)}
+.inj-soft-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--ci-line);background:var(--ci-tile);color:var(--ci-mut);font-size:10px;font-weight:600;line-height:1.55;white-space:nowrap}
+.inj-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;border:1px solid var(--ci-line);background:var(--ci-tile);color:var(--ci-mut);font-size:10px;font-weight:650;line-height:1.5;white-space:nowrap}
+.inj-pill.is-ok{color:var(--ci-green);border-color:var(--ci-green-line);background:var(--ci-green-bg)}
+.inj-pill.is-warn{color:var(--ci-amber);border-color:var(--ci-amber-line);background:var(--ci-amber-bg)}
+.inj-pill.is-danger{color:var(--ci-red);border-color:var(--ci-red-line);background:var(--ci-red-bg)}
+.inj-pill.is-info{color:var(--ci-blue);border-color:var(--ci-blue-line);background:var(--ci-blue-bg)}
+.inj-pill-dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.inj-empty{padding:15px 12px;border:1px dashed var(--ci-line-strong);border-radius:10px;color:var(--ci-dim);font-size:11.5px;line-height:1.65;text-align:center;background:var(--ci-inset)}
+.inj-soft-warn{margin:0 0 9px;padding:8px 10px;border:1px solid var(--ci-amber-line);border-radius:10px;background:var(--ci-amber-bg);color:var(--ci-amber);font-size:10.5px;line-height:1.6}
+.inj-loading{display:flex;align-items:center;gap:12px;margin-top:16px;padding:18px;border:1px solid var(--ci-line);border-radius:16px;background:var(--ci-card);box-shadow:var(--ci-shadow)}
+.inj-loading-spinner{width:22px;height:22px;border-radius:50%;border:2px solid var(--ci-line-strong);border-top-color:var(--ci-blue);animation:inj-spin .9s linear infinite;flex:none}
+.inj-loading-title{font-size:13px;font-weight:650;margin-bottom:2px}
+@keyframes inj-spin{to{transform:rotate(360deg)}}
+@keyframes inj-pulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+.inj-session-info{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
+.inj-session-avatar{width:38px;height:38px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:var(--ci-blue);background:linear-gradient(135deg,var(--ci-blue-bg),var(--ci-violet-bg));border:1px solid var(--ci-blue-line)}
+.inj-session-meta{min-width:0;flex:1}
+.inj-session-name{font-size:13px;font-weight:640;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-session-sub{margin-top:2px;font-size:10.5px;color:var(--ci-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-session-sub code{font-family:var(--ci-mono);font-size:10px;color:var(--ci-mut)}
+.inj-mode-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:8px;margin:6px 0 10px}
+.inj-mode-btn{appearance:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 11px;border-radius:11px;border:1px solid var(--ci-line);background:var(--ci-tile);color:var(--ci-mut);text-align:left;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.inj-mode-btn:hover:not(:disabled){border-color:var(--ci-line-strong);color:var(--ci-text)}
+.inj-mode-btn:disabled{opacity:.55;cursor:default}
+.inj-mode-btn > span{font-size:12px;font-weight:650;line-height:1.45}
+.inj-mode-btn small{font-size:9.5px;line-height:1.45;color:var(--ci-dim)}
+.inj-mode-btn.is-active{background:var(--ci-blue-bg);border-color:var(--ci-blue-line);color:var(--ci-text);box-shadow:0 0 0 1px var(--ci-blue-line) inset}
+.inj-mode-btn.is-active small{color:var(--ci-mut)}
+.inj-facts{display:flex;flex-wrap:wrap;gap:5px 14px;padding-top:9px;border-top:1px solid var(--ci-line);font-size:10.5px;line-height:1.55;color:var(--ci-dim)}
+.inj-facts b{color:var(--ci-mut);font-weight:620}
+.inj-feature{display:flex;align-items:flex-start;gap:10px;padding:9px 0 4px}
+.inj-feature-ico{width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;margin-top:1px;font-family:var(--ci-mono);font-size:10px;font-weight:800;color:var(--ci-mut);background:var(--ci-tile);border:1px solid var(--ci-line)}
+.inj-feature-ico.is-blue{color:var(--ci-blue);background:var(--ci-blue-bg);border-color:var(--ci-blue-line)}
+.inj-feature-ico.is-violet{color:var(--ci-violet);background:var(--ci-violet-bg);border-color:var(--ci-violet-line)}
+.inj-feature-main{flex:1;min-width:0}
+.inj-feature-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.inj-feature-name{font-size:12.5px;font-weight:650;line-height:1.5}
+.inj-feature-desc{margin-top:3px!important;font-size:11px;line-height:1.62;color:var(--ci-mut)}
+.inj-feature-state{margin-top:3px;font-size:10px;line-height:1.5;color:var(--ci-dim)}
+.inj-feature.is-on .inj-feature-state{color:var(--ci-blue)}
+.inj-feature > .inj-switch{margin-top:2px}
+.inj-feature-divider{height:1px;background:var(--ci-line);margin:10px 0}
+.inj-tg-panel{margin:10px 0 4px 36px;padding:10px 12px;border:1px solid var(--ci-line);border-radius:12px;background:var(--ci-tile)}
+.inj-tg-panel.is-ok{border-color:var(--ci-green-line);background:linear-gradient(135deg,var(--ci-green-bg),var(--ci-tile) 72%)}
+.inj-tg-panel.is-info{border-color:var(--ci-blue-line);background:linear-gradient(135deg,var(--ci-blue-bg),var(--ci-tile) 72%)}
+.inj-tg-panel.is-warn{border-color:var(--ci-amber-line);background:linear-gradient(135deg,var(--ci-amber-bg),var(--ci-tile) 72%)}
+.inj-tg-panel.is-danger{border-color:var(--ci-red-line);background:linear-gradient(135deg,var(--ci-red-bg),var(--ci-tile) 72%)}
+@media (max-width:480px){.inj-tg-panel{margin-left:0}}
+.inj-tg-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.inj-tg-dot{width:7px;height:7px;border-radius:50%;background:var(--ci-dim);flex:none}
+.inj-tg-panel.is-ok .inj-tg-dot{background:var(--ci-green)}
+.inj-tg-panel.is-info .inj-tg-dot{background:var(--ci-blue)}
+.inj-tg-panel.is-warn .inj-tg-dot{background:var(--ci-amber)}
+.inj-tg-panel.is-danger .inj-tg-dot{background:var(--ci-red)}
+.inj-tg-title{font-size:11.5px;font-weight:650;line-height:1.5}
+.inj-tg-detail{margin-top:3px;font-size:10.5px;line-height:1.62;color:var(--ci-mut);word-break:break-word}
+.inj-tg-metrics{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-family:var(--ci-mono);font-size:9.5px;line-height:1.55;color:var(--ci-dim);word-break:break-word}
+.inj-code-chip{display:inline-block;max-width:100%;padding:1px 5px;border-radius:5px;border:1px solid var(--ci-line);background:var(--ci-inset);color:var(--ci-mut);font-family:var(--ci-mono);font-size:9.5px;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline;cursor:help}
+.inj-more{margin-top:9px;padding-top:8px;border-top:1px solid var(--ci-line)}
+.inj-more > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:4px;font-size:10.5px;line-height:1.55;color:var(--ci-dim);user-select:none}
+.inj-more > summary::-webkit-details-marker{display:none}
+.inj-more > summary::before{content:"▸";display:inline-block;font-size:9px;line-height:1;opacity:.85;transition:transform .15s ease}
+.inj-more[open] > summary::before{transform:rotate(90deg)}
+.inj-more > summary:hover{color:var(--ci-mut)}
+.inj-more-meta{margin-left:auto;font-size:9.5px;color:var(--ci-dim)}
+.inj-help-list{margin:8px 0 0;padding-left:17px;font-size:10.5px;line-height:1.68;color:var(--ci-mut)}
+.inj-help-list li{margin:2px 0}
+.inj-help-list b{color:var(--ci-text);font-weight:620}
+.inj-tech-details{margin-top:9px;padding-top:8px;border-top:1px dashed var(--ci-line)}
+.inj-tech-details > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:4px;font-size:10px;line-height:1.55;color:var(--ci-dim);user-select:none}
+.inj-tech-details > summary::-webkit-details-marker{display:none}
+.inj-tech-details > summary::before{content:"▸";display:inline-block;font-size:8.5px;transition:transform .15s ease}
+.inj-tech-details[open] > summary::before{transform:rotate(90deg)}
+.inj-tech-body{margin-top:6px;display:flex;flex-direction:column;gap:5px;font-family:var(--ci-mono);font-size:9.5px;line-height:1.65;color:var(--ci-dim);word-break:break-word}
+.inj-tg-skips{margin-top:8px;border-top-style:dashed}
+.inj-tg-skiplist{display:flex;flex-direction:column;gap:3px;margin-top:6px;max-height:150px;overflow:auto}
+.inj-tg-skiprow{display:flex;align-items:baseline;gap:6px;font-size:10px;line-height:1.55;color:var(--ci-mut);min-width:0}
+.inj-tg-skipround{flex:none;width:28px;font-family:var(--ci-mono);color:var(--ci-dim)}
+.inj-tg-skiptext{flex:1;min-width:0}
+.inj-tg-skiprow .inj-code-chip{flex:none;max-width:48%}
+.inj-issues{display:flex;flex-direction:column;gap:7px}
+.inj-issue{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid var(--ci-line);border-radius:10px;background:var(--ci-tile)}
+.inj-issue.is-danger{border-color:var(--ci-red-line);background:var(--ci-red-bg)}
+.inj-issue.is-warn{border-color:var(--ci-amber-line);background:var(--ci-amber-bg)}
+.inj-issue.is-info{border-color:var(--ci-blue-line);background:var(--ci-blue-bg)}
+.inj-issue-dot{width:7px;height:7px;border-radius:50%;flex:none;margin-top:6px;background:var(--ci-mut)}
+.inj-issue.is-danger .inj-issue-dot{background:var(--ci-red)}
+.inj-issue.is-warn .inj-issue-dot{background:var(--ci-amber)}
+.inj-issue.is-info .inj-issue-dot{background:var(--ci-blue)}
+.inj-issue-body{flex:1;min-width:0}
+.inj-issue-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.inj-issue-title{font-size:11.5px;font-weight:650;line-height:1.5}
+.inj-issue-time{margin-left:auto;font-family:var(--ci-mono);font-size:9.5px;color:var(--ci-dim);white-space:nowrap}
+.inj-issue-detail{margin-top:2px;font-size:10.5px;line-height:1.6;color:var(--ci-mut);word-break:break-word}
+.inj-issue-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;font-family:var(--ci-mono);font-size:9.5px;line-height:1.55;color:var(--ci-dim)}
+.inj-ok-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--ci-green-line);border-radius:10px;background:var(--ci-green-bg);font-size:11.5px;line-height:1.55;color:var(--ci-mut)}
+.inj-ok-ico{width:18px;height:18px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:var(--ci-green);color:var(--ci-ink-on-accent)}
+.inj-diag-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;font-family:var(--ci-mono);font-size:9.5px;line-height:1.6;color:var(--ci-dim)}
+.inj-search{position:relative;display:flex;align-items:center;margin:2px 0 10px}
+.inj-search-ico{position:absolute;left:10px;width:13px;height:13px;color:var(--ci-dim);pointer-events:none}
+.inj-search-input{width:100%;height:32px;padding:0 30px 0 30px;border:1px solid var(--ci-line);border-radius:9px;background:var(--ci-tile);color:var(--ci-text);font-size:11.5px;font-family:inherit;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+.inj-search-input::placeholder{color:var(--ci-dim)}
+.inj-search-input:focus{border-color:var(--ci-blue-line);box-shadow:0 0 0 3px var(--ci-blue-bg)}
+.inj-search-input::-webkit-search-cancel-button{display:none}
+.inj-search-clear{position:absolute;right:4px;width:24px;height:24px;border:0;border-radius:7px;background:transparent;color:var(--ci-dim);font-size:15px;line-height:1;cursor:pointer}
+.inj-search-clear:hover{background:var(--ci-tile-hover);color:var(--ci-text)}
+.inj-ws-list{display:flex;flex-direction:column;gap:6px}
+.inj-ws{border:1px solid var(--ci-line);border-radius:11px;background:var(--ci-tile);overflow:hidden}
+.inj-ws.is-open{border-color:var(--ci-line-strong)}
+.inj-ws-hd{appearance:none;display:flex;align-items:center;gap:7px;width:100%;padding:8px 10px;border:0;background:transparent;color:var(--ci-text);font-size:11.5px;line-height:1.55;text-align:left;cursor:pointer;transition:background .12s ease}
+.inj-ws-hd:hover{background:var(--ci-tile-hover)}
+.inj-ws-caret{display:inline-block;width:10px;flex:none;text-align:center;font-size:9px;color:var(--ci-dim);transition:transform .15s ease}
+.inj-ws.is-open .inj-ws-caret{transform:rotate(90deg)}
+.inj-ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:620}
+.inj-ws-count{flex:none;padding:1px 6px;border:1px solid var(--ci-line);border-radius:999px;background:var(--ci-inset);font-family:var(--ci-mono);font-size:9.5px;line-height:1.55;color:var(--ci-dim);font-variant-numeric:tabular-nums}
+.inj-ws-count b{color:var(--ci-blue);font-weight:650}
+.inj-ws-body{display:flex;flex-direction:column;gap:1px;padding:4px;border-top:1px solid var(--ci-line)}
+.inj-ws-item{appearance:none;display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:6px 7px;border:0;border-radius:8px;background:transparent;color:var(--ci-mut);font-size:11.5px;line-height:1.55;text-align:left;cursor:pointer;transition:background .12s ease,color .12s ease}
+.inj-ws-item:hover:not(:disabled){background:var(--ci-tile-hover);color:var(--ci-text)}
+.inj-ws-item.is-on{background:var(--ci-blue-bg);color:var(--ci-text)}
+.inj-ws-item:disabled{opacity:.7;cursor:default}
+.inj-ws-check{width:16px;height:16px;border-radius:5px;border:1px solid var(--ci-line-strong);flex:none;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;line-height:1;color:var(--ci-ink-on-accent);background:transparent}
+.inj-ws-item.is-on .inj-ws-check{background:var(--ci-blue);border-color:var(--ci-blue)}
+.inj-ws-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inj-ws-short{flex:none;font-family:var(--ci-mono);font-size:9.5px;color:var(--ci-dim)}
+.inj-ws-item.is-on .inj-ws-short{color:var(--ci-blue)}
+.inj-wl-foot{margin-top:9px;font-size:9.5px;line-height:1.6;color:var(--ci-dim)}
+.inj-input{flex:1 1 130px;min-width:0;height:30px;padding:0 9px;border:1px solid var(--ci-line);border-radius:8px;background:var(--ci-tile);color:var(--ci-text);font-family:inherit;font-size:11px;outline:none}
+.inj-input::placeholder{color:var(--ci-dim)}
+.inj-input:focus{border-color:var(--ci-blue-line);box-shadow:0 0 0 3px var(--ci-blue-bg)}
+.inj-inline-form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.inj-field-lab{margin:4px 0 5px;font-size:10px;color:var(--ci-dim);line-height:1.5}
+.inj-log-body{margin-top:9px}
+.inj-log-dirline{margin:6px 0 9px;font-size:10px;line-height:1.55;color:var(--ci-dim);word-break:break-all}
+.inj-log-dirline code{font-family:var(--ci-mono);font-size:9.5px;color:var(--ci-mut)}
+.inj-log-groups{display:flex;flex-direction:column;gap:5px;max-height:280px;overflow:auto}
+.inj-lg-ws{border:1px solid var(--ci-line);border-radius:9px;background:var(--ci-tile);overflow:hidden}
+.inj-lg-ws-hd{appearance:none;display:flex;align-items:center;gap:7px;width:100%;padding:6px 8px;border:0;background:transparent;color:var(--ci-text);font-size:11px;line-height:1.5;text-align:left;cursor:pointer}
+.inj-lg-ws-hd:hover{background:var(--ci-tile-hover)}
+.inj-lg-ws-hd .inj-caret{width:10px;flex:none;text-align:center;font-size:9px;color:var(--ci-dim)}
+.inj-lg-items{display:flex;flex-direction:column;gap:1px;padding:3px;border-top:1px solid var(--ci-line)}
+.inj-lg-item{appearance:none;display:flex;align-items:center;gap:7px;width:100%;padding:5px 6px;border:0;border-radius:7px;background:transparent;color:var(--ci-mut);font-size:10.5px;line-height:1.5;text-align:left;cursor:pointer}
+.inj-lg-item:hover:not(:disabled){background:var(--ci-tile-hover);color:var(--ci-text)}
+.inj-lg-item:disabled{opacity:.6;cursor:default}
+.inj-lg-item.is-on{color:var(--ci-text)}
+.inj-lg-item .inj-ws-check{border-radius:50%;width:14px;height:14px;font-size:8px}
+.inj-lg-item.is-on .inj-ws-check{background:var(--ci-green);border-color:var(--ci-green)}
+.inj-lg-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inj-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:2px 0 10px}
+.inj-kpi{min-width:0;padding:9px 10px;border:1px solid var(--ci-line);border-radius:11px;background:var(--ci-tile)}
+.inj-kpi-lab{display:block;margin-bottom:2px;font-size:9.5px;line-height:1.5;letter-spacing:.03em;color:var(--ci-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-kpi-val{display:block;font-size:15px;line-height:1.32;font-weight:690;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-kpi-val i{font-style:normal;font-size:10px;font-weight:500;color:var(--ci-dim)}
+.inj-kpi-sub{display:block;margin-top:2px;font-family:var(--ci-mono);font-size:9.5px;line-height:1.5;color:var(--ci-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.inj-fold-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 10px;font-size:10px;line-height:1.55;color:var(--ci-dim)}
+.inj-fold-meta b{color:var(--ci-mut);font-weight:620}
+.inj-fold-meta code{font-family:var(--ci-mono);font-size:9.5px;color:var(--ci-mut)}
+.inj-inflight{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 10px;padding:9px 11px;border:1px solid var(--ci-amber-line);border-radius:10px;background:var(--ci-amber-bg)}
+.inj-pulse-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--ci-amber);animation:inj-pulse 1.2s ease-in-out infinite}
+.inj-inflight-title{font-size:11.5px;font-weight:650;line-height:1.5}
+.inj-inflight-sub{margin-left:auto;font-size:10px;color:var(--ci-mut);line-height:1.5}
+.inj-done{display:inline-flex;align-items:center;gap:5px;margin:0 0 8px;font-size:10.5px;color:var(--ci-green)}
+.inj-tl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 10px}
+.inj-section-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;line-height:1.5}
+.inj-timeline{display:flex;flex-direction:column;gap:10px}
+.inj-round{border:1px solid var(--ci-line);border-radius:12px;background:var(--ci-inset);overflow:hidden}
+.inj-round-head{display:flex;align-items:center;gap:7px;padding:7px 10px;border-bottom:1px solid var(--ci-line);background:var(--ci-tile)}
+.inj-round-badge{display:inline-flex;align-items:center;padding:1px 6px;border:1px solid var(--ci-blue-line);border-radius:5px;background:var(--ci-blue-bg);color:var(--ci-blue);font-family:var(--ci-mono);font-size:9.5px;line-height:1.55;font-weight:700;letter-spacing:.04em}
+.inj-round-count{margin-left:auto;font-family:var(--ci-mono);font-size:9.5px;color:var(--ci-dim)}
+.inj-round-items{padding:7px 8px 8px}
+.inj-msg{display:flex;margin:4px 0}
+.inj-msg-txt{flex:1;min-width:0;display:flex;align-items:flex-start;gap:7px;padding:5px 7px;border:1px solid transparent;border-radius:8px;background:var(--ci-tile);font-size:11.5px;line-height:1.6;color:var(--ci-text);cursor:pointer}
+.inj-msg-txt:hover{border-color:var(--ci-line);background:var(--ci-tile-hover)}
+.inj-msg.is-u .inj-msg-txt{background:var(--ci-blue-bg);border-color:var(--ci-blue-line)}
+.inj-msg.is-r .inj-msg-txt{background:var(--ci-violet-bg)}
+.inj-role{flex:none;margin-top:1px;padding:0 6px;border:1px solid var(--ci-line);border-radius:5px;background:var(--ci-card);color:var(--ci-mut);font-size:9.5px;line-height:18px;font-weight:700;user-select:none}
+.inj-msg.is-u .inj-role{color:var(--ci-blue);border-color:var(--ci-blue-line);background:var(--ci-blue-bg)}
+.inj-msg.is-r .inj-role{color:var(--ci-violet);border-color:var(--ci-violet-line);background:var(--ci-violet-bg)}
+.inj-msg-body{flex:1;min-width:0;word-break:break-word}
+.inj-tline{margin:4px 0;font-family:var(--ci-mono);font-size:10.5px;line-height:1.6}
+.inj-tline-txt{display:flex;align-items:flex-start;gap:7px;padding:5px 8px;border:1px solid transparent;border-radius:8px;background:var(--ci-tile);color:var(--ci-mut);cursor:pointer}
+.inj-tline-txt:hover{border-color:var(--ci-line);background:var(--ci-tile-hover)}
+.inj-tdot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:5px;background:var(--ci-dim)}
+.inj-tline.is-ok .inj-tdot{background:var(--ci-green)}
+.inj-tline.is-fail .inj-tdot{background:var(--ci-red)}
+.inj-tline-code{flex:1;min-width:0;word-break:break-word}
+.inj-root .ci-frames{margin-top:10px}
+.inj-root .ci-frames > summary{font-size:10px;line-height:1.6;white-space:normal}
+.inj-frame-body{margin-top:6px;padding:7px 8px;border:1px solid var(--ci-line);border-radius:9px;background:var(--ci-inset);max-height:220px;overflow:auto}
+.inj-feature-ico svg{display:block}
+.inj-frame-hint{margin-bottom:5px;font-size:9.5px;line-height:1.55;color:var(--ci-dim)}
+.inj-frame-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px 14px;font-size:10px;line-height:1.6;color:var(--ci-mut)}
+.inj-frame-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.inj-frame-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inj-frame-row b{flex:none;font-weight:620;color:var(--ci-text);font-family:var(--ci-mono);font-size:9.5px}
+.inj-frame-list{margin:7px 0 0;padding-top:7px;border-top:1px solid var(--ci-line);font-family:var(--ci-mono);font-size:9.5px;line-height:1.6;color:var(--ci-dim);white-space:pre-wrap;word-break:break-all}
+.inj-ivr-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:2px 0 10px}
+.inj-ivr-kpi{min-width:0;padding:8px 10px;border:1px solid var(--ci-line);border-radius:11px;background:var(--ci-tile)}
+.inj-ivr-kpi span{display:block;margin-bottom:1px;font-size:9.5px;line-height:1.5;color:var(--ci-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-ivr-kpi b{display:block;font-size:14px;line-height:1.35;font-weight:690;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-chart-wrap{padding:6px 4px 2px;border:1px solid var(--ci-line);border-radius:11px;background:var(--ci-inset)}
+.inj-root .inj-chart-wrap .ci-chart{display:block;width:100%;height:150px;margin:0;background:transparent;border-radius:0}
+.inj-chart-grid{stroke:var(--ci-line);stroke-width:1}
+.inj-chart-axis{fill:var(--ci-dim);font-family:var(--ci-mono);font-size:9px}
+.inj-chart-refline{stroke:var(--ci-mut);stroke-opacity:.5;stroke-width:1;stroke-dasharray:4 3}
+.inj-chart-reflabel{fill:var(--ci-mut);font-family:var(--ci-mono);font-size:9px}
+.inj-chart-line-cum{fill:none;stroke:var(--ci-green);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.inj-chart-line-ratio{fill:none;stroke:var(--ci-blue);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.inj-chart-dot{fill:var(--ci-blue)}
+.inj-chart-dot.is-anchor{fill:var(--ci-amber)}
+.inj-ivr-list{display:flex;flex-direction:column;gap:2px;margin-top:7px;max-height:180px;overflow:auto}
+.inj-ivr-row{display:flex;flex-wrap:wrap;gap:3px 12px;padding:4px 6px;border-radius:6px;font-family:var(--ci-mono);font-size:10px;line-height:1.55;color:var(--ci-dim)}
+.inj-ivr-row:nth-child(odd){background:var(--ci-tile)}
+.inj-ivr-row b{color:var(--ci-mut);font-weight:620}
+.inj-ivr-rn{min-width:36px;color:var(--ci-blue)}
+.inj-ivr-ratio{margin-left:auto}
+.inj-footnote-text{margin-top:10px!important;font-size:9.5px;line-height:1.65;color:var(--ci-dim)}
+/* Context composition overrides (keeps legacy ci-* selectors for the existing tests/tree) */
+.inj-viz-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:2px 0 12px}
+.inj-viz-kpi{min-width:0;padding:9px 10px;border:1px solid var(--ci-line);border-radius:11px;background:var(--ci-tile)}
+.inj-viz-kpi span{display:block;margin-bottom:1px;font-size:9.5px;line-height:1.5;color:var(--ci-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-viz-kpi b{display:block;font-size:14px;line-height:1.35;font-weight:690;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inj-viz-kpi i{font-style:normal;font-size:10px;font-weight:500;color:var(--ci-dim)}
+.inj-root .inj-viz-card .ci-vizbar{display:flex;width:100%;height:14px;margin:4px 0 12px;border:1px solid var(--ci-line);border-radius:999px;overflow:hidden;background:var(--ci-inset)}
+.inj-root .inj-viz-card .ci-vizseg{display:block;height:100%;min-width:1px;transition:width .25s ease}
+.inj-root .ci-cat-user{background:var(--ci-cat-user)}.inj-root .ci-cat-assistant{background:var(--ci-cat-assistant)}.inj-root .ci-cat-tools{background:var(--ci-cat-tools)}.inj-root .ci-cat-injected{background:var(--ci-cat-injected)}.inj-root .ci-cat-other{background:var(--ci-cat-other)}.inj-root .ci-cat-system{background:var(--ci-cat-system)}
+.inj-root .inj-viz-card .ci-vlegend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px;margin-top:2px}
+.inj-root .inj-viz-card .ci-vrow{display:flex;align-items:center;gap:7px;min-width:0;padding:4px 6px;border-radius:7px;font-size:10.5px;line-height:1.55}
+.inj-root .inj-viz-card .ci-vrow:hover{background:var(--ci-tile)}
+.inj-root .ci-swatch{display:inline-block;width:8px;height:8px;border-radius:2.5px;flex:none}
+.inj-root .inj-viz-card .ci-vlb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ci-mut)}
+.inj-root .inj-viz-card .ci-vnum{flex:none;font-family:var(--ci-mono);font-size:9.5px;line-height:1.55;color:var(--ci-dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.inj-root .inj-viz-card .ci-vbudget{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;margin:10px 0 4px}
+.inj-root .inj-viz-card .ci-vbudget .ci-sub{font-size:10px;line-height:1.55;color:var(--ci-dim)}
+.inj-root .inj-viz-card .ci-vpill{display:inline-flex;align-items:center;padding:2px 9px;border:1px solid var(--ci-line);border-radius:999px;background:var(--ci-tile);color:var(--ci-mut);font-family:var(--ci-mono);font-size:10px;font-weight:650;line-height:1.55;white-space:nowrap}
+.inj-root .inj-viz-card .ci-vpill-met{color:var(--ci-green);border-color:var(--ci-green-line);background:var(--ci-green-bg)}
+.inj-root .inj-viz-card .ci-vpill-safe-partial{color:var(--ci-amber);border-color:var(--ci-amber-line);background:var(--ci-amber-bg)}
+.inj-root .inj-viz-card .ci-vpill-blocked-over-budget{color:var(--ci-red);border-color:var(--ci-red-line);background:var(--ci-red-bg)}
+.inj-root .inj-viz-card .ci-vpill-disabled{color:var(--ci-mut);border-color:var(--ci-line);background:var(--ci-tile)}
+.inj-root .inj-viz-card .ci-vpill-unknown{color:var(--ci-amber);border-color:var(--ci-amber-line);background:var(--ci-amber-bg)}
+.inj-root .ci-vchips{display:flex;flex-wrap:wrap;gap:4px 5px;margin-top:6px}
+.inj-root .ci-vchip{padding:1px 6px;border:1px solid var(--ci-line);border-radius:5px;background:var(--ci-tile);color:var(--ci-mut);font-family:var(--ci-mono);font-size:9.5px;line-height:1.6;white-space:nowrap}
+.inj-root .ci-vchip-blocked{border-color:var(--ci-red-line);background:var(--ci-red-bg);color:var(--ci-red)}
+.inj-root .ci-vchip-degraded{border-color:var(--ci-amber-line);background:var(--ci-amber-bg);color:var(--ci-amber)}
+.inj-root .inj-viz-card .ci-vtabs{display:inline-flex;gap:2px;margin:12px 0 10px;padding:3px;border:1px solid var(--ci-line);border-radius:10px;background:var(--ci-tile)}
+.inj-root .inj-viz-card .ci-vtab{appearance:none;padding:4px 14px;border:0;border-radius:7px;background:transparent;color:var(--ci-mut);font:inherit;font-size:11px;line-height:1.55;cursor:pointer;transition:background .15s ease,color .15s ease}
+.inj-root .inj-viz-card .ci-vtab:hover{color:var(--ci-text)}
+.inj-root .inj-viz-card .ci-vtab.on{background:var(--ci-blue-bg);color:var(--ci-text);font-weight:650;box-shadow:0 0 0 1px var(--ci-blue-line) inset}
+.inj-root .ci-vtrend{margin-top:4px}
+.inj-root .ci-vtmeta{margin-bottom:7px;font-size:10px;line-height:1.55;color:var(--ci-dim)}
+.inj-root .ci-vroundplot{display:flex;align-items:stretch;justify-content:center;justify-content:safe center;gap:3px;height:172px;padding:10px 8px 4px;border:1px solid var(--ci-line);border-radius:11px;background:var(--ci-inset);overflow-x:auto;overflow-y:hidden}
+.inj-root .ci-vcol{flex:1 1 0;min-width:11px;max-width:56px;height:100%;min-height:0;display:flex;flex-direction:column}
+.inj-root .ci-vstack{flex:1 1 auto;width:100%;min-height:0;display:flex;flex-direction:column-reverse;justify-content:flex-start;border-radius:4px 4px 1px 1px;background:var(--ci-tile);overflow:hidden}
+.inj-root .ci-vstack .ci-vseg{width:100%;min-height:1px;flex:none;transition:none}
+.inj-root .ci-vxl{flex:none;height:17px;line-height:17px;text-align:center;font-family:var(--ci-mono);font-size:8.5px;color:var(--ci-dim);font-variant-numeric:tabular-nums;overflow:hidden}
+.inj-root .ci-vplotcore{position:relative;height:174px;padding:8px 8px 4px;border:1px solid var(--ci-line);border-radius:11px;background:var(--ci-inset)}
+.inj-root .ci-vfcols{position:relative;z-index:1;display:flex;align-items:stretch;justify-content:center;justify-content:safe center;gap:3px;height:100%;overflow-x:auto;overflow-y:hidden}
+.inj-root .ci-vfgroup{flex:1 1 0;min-width:12px;max-width:56px;min-height:0;display:flex;flex-direction:column}
+.inj-root .ci-vfbars{flex:1 1 auto;min-height:0;display:flex;align-items:flex-end;gap:1px}
+.inj-root .ci-vfbar{flex:1 1 0;min-width:0;min-height:1px;display:block;border-radius:2px 2px 0 0}
+.inj-root .ci-vfb-transcript{background:var(--ci-blue)}.inj-root .ci-vfb-live{background:var(--ci-teal)}.inj-root .ci-vfb-raw{background:var(--ci-violet)}.inj-root .ci-vfb-saved{background:var(--ci-green)}
+.inj-root .ci-vmarkrow{flex:none;height:16px;line-height:16px;text-align:center;font-family:var(--ci-mono);font-size:8.5px;color:var(--ci-dim)}
+.inj-root .ci-vmark-met{color:var(--ci-green)}.inj-root .ci-vmark-safe-partial{color:var(--ci-amber)}.inj-root .ci-vmark-blocked-over-budget{color:var(--ci-red)}.inj-root .ci-vmark-disabled{color:var(--ci-dim)}
+.inj-root .ci-vbudline{position:absolute;left:8px;right:8px;z-index:0;height:0;border-top:1px dashed var(--ci-amber);pointer-events:none}
+.inj-root .ci-vbudline span{position:absolute;right:2px;top:-16px;padding:0 4px;border:1px solid var(--ci-amber-line);border-radius:4px;background:var(--ci-card);color:var(--ci-amber);font-family:var(--ci-mono);font-size:8.5px;line-height:13px;white-space:nowrap}
+.inj-root .ci-vseries{display:flex;flex-wrap:wrap;gap:5px 12px;margin-top:9px;font-size:9.5px;line-height:1.55;color:var(--ci-dim)}
+.inj-root .ci-vfs{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.inj-root .ci-vfsw{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}
+.inj-root .ci-vsub{font-size:10px;line-height:1.6;color:var(--ci-dim);word-break:break-word}
+.inj-root .inj-viz-note{margin-top:10px;padding-top:8px;border-top:1px solid var(--ci-line)}
+.inj-root .inj-viz-note > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:4px;font-size:10px;line-height:1.55;color:var(--ci-dim)}
+.inj-root .inj-viz-note > summary::-webkit-details-marker{display:none}
+.inj-root .inj-viz-note > summary::before{content:"▸";display:inline-block;font-size:8.5px;transition:transform .15s ease}
+.inj-root .inj-viz-note[open] > summary::before{transform:rotate(90deg)}
+.inj-root .inj-viz-note .ci-vsub{margin-top:6px}
+/* Tgroup display block (markup owned by TgroupBlock; only theme overrides here) */
+.inj-root .ci-g{margin:6px 0;padding:8px 10px;border:1px solid var(--ci-line);border-left:2px solid var(--ci-violet-line);border-radius:10px;background:linear-gradient(135deg,var(--ci-violet-bg),var(--ci-tile) 72%);color:var(--ci-text)}
+.inj-root .ci-ghd{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;margin-bottom:3px}
+.inj-root .ci-gtag{display:inline-block;padding:0 7px;border:1px solid var(--ci-violet-line);border-radius:999px;background:var(--ci-violet-bg);color:var(--ci-violet);font-size:10px;font-weight:700;line-height:18px;letter-spacing:.04em}
+.inj-root .ci-gsafe{font-size:10px;line-height:1.55;color:var(--ci-mut)}
+.inj-root .ci-gmeta{padding:0 6px;border-radius:5px;background:var(--ci-inset);color:var(--ci-mut);font-family:var(--ci-mono);font-size:9.5px;line-height:18px}
+.inj-root .ci-gbytes{margin-left:auto;color:var(--ci-dim);font-family:var(--ci-mono);font-size:9.5px;line-height:1.55}
+.inj-root .ci-gtext{color:var(--ci-text);font-family:var(--ci-mono);font-size:11px;line-height:1.65;white-space:pre-wrap;word-break:break-word;cursor:pointer}
+/* Context menu (rendered at root so it is never clipped by an inner scroll container) */
+.inj-root .ci-ctx{z-index:9999}
+.inj-ctx{position:fixed;z-index:9999;min-width:176px;padding:4px;border:1px solid var(--ci-line-strong);border-radius:10px;background:var(--ci-card);box-shadow:0 14px 36px rgba(0,0,0,.35);font-size:12px;color:var(--ci-text)}
+.inj-ctx .ci-ctx-hd{padding:4px 8px 6px;border-bottom:1px solid var(--ci-line);margin-bottom:4px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--ci-dim)}
+.inj-ctx button{display:block;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.inj-ctx button:hover:not(:disabled){background:var(--ci-tile-hover)}
+.inj-ctx button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){.inj-loading-spinner,.inj-pulse-dot,.inj-status-dot,.inj-switch,.inj-switch-thumb,.inj-master-thumb,.inj-master-track{animation:none!important;transition:none!important}}
+`;
+		css += INJ_CSS;
+
 		var CSS_TAG = "contextinjector-webui/client.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(CSS_TAG) + "]") === null) {
 			var tag = document.createElement("style");
@@ -328,6 +793,77 @@ window.__ModuleLoader__.load({
 			if (v < 1048576) return (v / 1024).toFixed(1) + "KB";
 			return (v / 1048576).toFixed(2) + "MB";
 		}
+		// [Tgroup] 工具组展示模型：仅解析服务端 canonical JSON 的可识别 v1 形状；任何异常/旧纯文本都降级为中性原文，绝不抛错、不执行内容。
+		var TGROUP_TEXT_PREVIEW = 2000;
+		function tgroupUtf8Bytes(s) {
+			var v = String(s == null ? "" : s);
+			if (typeof TextEncoder !== "undefined") { try { return new TextEncoder().encode(v).length; } catch (_) {} }
+			var n = 0;
+			for (var i = 0; i < v.length; i++) {
+				var c = v.charCodeAt(i);
+				if (c < 0x80) n += 1;
+				else if (c < 0x800) n += 2;
+				else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < v.length) {
+					var d = v.charCodeAt(i + 1);
+					if (d >= 0xDC00 && d <= 0xDFFF) { n += 4; i += 1; } else n += 3;
+				} else n += 3;
+			}
+			return n;
+		}
+		function clipTgroupText(s, limit) {
+			var v = String(s == null ? "" : s), lim = Number(limit) > 0 ? Number(limit) : TGROUP_TEXT_PREVIEW;
+			if (v.length <= lim) return { text: v, clipped: false };
+			return { text: v.slice(0, lim) + "\n…（仅显示前 " + lim + " 字符；完整内容以原始转录行为准）", clipped: true };
+		}
+		// 可识别形状：v===1 + analysis.kind 精确标记。普通 JSON、伪 analysis、坏类型、空摘要都退回原文显示。
+		function parseTgroupDisplay(payload) {
+			var body = String(payload == null ? "" : payload);
+			var rawBytes = tgroupUtf8Bytes(body);
+			var obj = null;
+			try { obj = JSON.parse(body); } catch (_) { obj = null; }
+			if (obj && typeof obj === "object" && !Array.isArray(obj) && obj.v === 1) {
+				var a = obj.analysis;
+				if (a && typeof a === "object" && !Array.isArray(a) && a.kind === "untrusted-derived-llm-analysis" && typeof a.text === "string" && a.text.trim()) {
+					var meta = [];
+					if (typeof obj.round === "number" && isFinite(obj.round)) meta.push("轮次 " + obj.round);
+					if (Array.isArray(obj.raw)) meta.push("原始成员 " + obj.raw.length + " 项");
+					if (obj.tools && typeof obj.tools === "object" && !Array.isArray(obj.tools)) {
+						var names = Object.keys(obj.tools), totalCalls = 0, validTools = true;
+						names.forEach(function (k) {
+							var n = obj.tools[k];
+							if (typeof n !== "number" || !isFinite(n) || n < 0 || Math.floor(n) !== n) validTools = false;
+							else totalCalls += n;
+						});
+						if (validTools) meta.push("工具调用 " + totalCalls + " 次");
+					}
+					if (Array.isArray(obj.errors) && obj.errors.length > 0) meta.push("错误记录 " + obj.errors.length + " 项");
+					var modelParts = [];
+					if (typeof a.provider === "string" && a.provider.trim()) modelParts.push(a.provider.trim());
+					if (typeof a.model === "string" && a.model.trim()) modelParts.push(a.model.trim());
+					if (modelParts.length) meta.push("摘要模型 " + modelParts.join("/"));
+					var shown = clipTgroupText(a.text.trim(), TGROUP_TEXT_PREVIEW);
+					return { shape: "derived", text: shown.text, clipped: shown.clipped, meta: meta, rawBytes: rawBytes };
+				}
+			}
+			var fallback = clipTgroupText(body || "（空载荷）", TGROUP_TEXT_PREVIEW);
+			return { shape: "raw", text: fallback.text, clipped: fallback.clipped, meta: [], rawBytes: rawBytes };
+		}
+		// 独立纯展示组件（无 hooks/effects）：InjectView 与测试走同一棵树；所有内容仅作为 React 文本子节点，绝不 HTML 注入。
+		function TgroupBlock(props) {
+			var p = props || {}, payload = typeof p.payload === "string" ? p.payload : String(p.payload == null ? "" : p.payload);
+			var info = parseTgroupDisplay(payload), open = !!p.open, toggle = typeof p.onToggle === "function" ? p.onToggle : function () {};
+			var derived = info.shape === "derived";
+			var header = [
+				e("span", { key: "tag", className: "ci-gtag" }, "工具组"),
+				e("span", { key: "safe", className: "ci-gsafe" }, derived ? "模型摘要 · 非原始工具结果" : "原文显示 · 非标准或无法解析结构")
+			];
+			info.meta.forEach(function (m, i) { header.push(e("span", { key: "m" + i, className: "ci-gmeta" }, m)); });
+			header.push(e("span", { key: "bytes", className: "ci-gbytes", title: "本行载荷的 UTF-8 字节数（含结构化元数据）" }, "原文 " + fmtB(info.rawBytes)));
+			return e("div", { className: "ci-g", "data-kind": "tgroup", "data-shape": info.shape },
+				e("div", { className: "ci-ghd" }, header),
+				e("div", { className: "ci-gtext" + (open ? "" : " ci-clamp"), role: "button", tabIndex: 0, "aria-expanded": !!open, onClick: toggle, onKeyDown: function (ev) { if (ev && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); toggle(ev); } }, title: open ? "收起" : "展开" }, info.text));
+		}
+
 		// 折叠后请求结构：给面板一行摘要（节点数/总字节/最大的几组），明细按需展开。
 		// 为什么按 role/src 聚合：一次折叠常有数百个同质节点（assistant/model、tool/tool），
 		//   逐节点平铺会把面板撑成一面字墙（实测 303 节点）。分组后仍保留逐节点明细供核验。
@@ -363,6 +899,8 @@ window.__ModuleLoader__.load({
 				// EXTREASON 外置推理简报：转录里的 `[R] …` 行自成一块（kind "r" = 推理），
 				// 不再被下面「未识别行按 AI 显示」的兜底吞成 AI 块（用户报：`[R]` 段还顶着 AI 图标）。
 				if ((m = /^\[R\]\s?(.*)/.exec(line))) { cur.blocks.push({ k: "r", t: m[1] }); return; }
+				// [Tgroup] 工具组：与 [T] 严格区分，载荷整体保存为字符串（可能是 canonical JSON，也可能是旧纯文本/坏 JSON），绝不走 AI 兜底。
+				if ((m = /^\[Tgroup\] (.*)$/.exec(line))) { cur.blocks.push({ k: "g", t: m[1] }); return; }
 				if ((m = /^\[T\]\s?(.*)/.exec(line))) { cur.blocks.push({ k: "t", t: m[1] }); return; }
 				if (line.trim()) { cur.blocks.push({ k: "a", t: line.trim() }); }
 			});
@@ -436,19 +974,255 @@ window.__ModuleLoader__.load({
 				: t === "pre-step" ? "下一轮开始前触发（旧触发点）"
 				: (t || "触发点未知");
 		}
+		// ===== v1.10.85 · Inject panel redesign helpers (pure; exported via __test) =====
+		function injNormSid(s) { return String(s == null ? "" : s).replace(/^session-?/i, ""); }
+		function injNum(n) {
+			var v = Number(n);
+			if (!isFinite(v)) return "—";
+			return Math.round(v).toLocaleString("en-US");
+		}
+		function injErrText(x) {
+			if (!x) return "未知错误";
+			if (typeof x === "string") return x;
+			var m = String(x.message || x);
+			return m && m !== "[object Object]" ? m : "请求失败";
+		}
+		// Read an API JSON body and turn {ok:false,error} / non-2xx into a readable Error.
+		function injReadApi(r) {
+			if (!r) return Promise.reject(new Error("没有响应"));
+			return Promise.resolve().then(function () { return r.json(); }).catch(function () {
+				throw new Error("响应不是有效 JSON（HTTP " + ((r && r.status) || "?") + "）");
+			}).then(function (b) {
+				if (r.ok !== false && b && b.ok === true) return b;
+				var why = b && (b.error || b.message);
+				throw new Error((r.ok === false ? "HTTP " + (r.status || "?") + " · " : "") + (why ? String(why) : "请求失败"));
+			});
+		}
+		function injBudgetStatusLabel(s) {
+			var v = String(s == null ? "" : s);
+			if (!v || v === "unrecorded") return "预算未记录";
+			if (v === "met") return "预算内";
+			if (v === "safe-partial") return "已改写，但仍超预算";
+			if (v === "blocked-over-budget") return "超出预算";
+			if (v === "disabled") return "未启用预算";
+			return "状态未知";
+		}
+		var INJ_TG_TEXT = {
+			"applied": ["已整理并写入", "ok"],
+			"baseline-met": ["预算还够用，无需调用模型", "info"],
+			"budget-disabled": ["未设置预算，不会触发", "muted"],
+			"no-eligible-round": ["没有找到可以安全整理的旧轮", "info"],
+			"insufficient-net-saving": ["整理后节省不足，未采纳", "warn"],
+			"route-missing": ["当前会话没有可用模型，未调用", "warn"],
+			"raw-dir-missing": ["找不到原始记录，已跳过", "warn"],
+			"model-call-unavailable": ["模型服务不可用，已跳过", "warn"],
+			"call-exception": ["模型调用异常，已保持原样", "warn"],
+			"gate:sid-not-allowed": ["当前会话未纳入自动整理名单", "warn"],
+			"gate:session-gate-off": ["折叠总开关或会话门禁已关闭", "muted"],
+			"gate:disabled": ["旧轮整理未开启", "muted"],
+			"gate:kill-switch": ["紧急停用开关生效", "warn"],
+			"gate:invalid-sid": ["会话标识无效，已跳过", "warn"],
+			"gate:invalid-input": ["设置格式无效，已跳过", "warn"],
+			"already-has-tgroup": ["这一轮已包含工具组摘要，跳过", "muted"],
+			"synthetic-tool-row": ["这一轮含无法追溯原文的工具行，跳过", "info"],
+			"no-raw-anchor": ["这一轮没有可核对的原始记录编号，跳过", "info"],
+			"raw-pointer-not-tool": ["记录编号指向的不是工具输出，跳过", "info"],
+			"no-human-anchor": ["这一轮找不到对应的真人消息，跳过", "info"],
+			"spans-human-intervals": ["工具记录跨越了多轮对话，跳过", "info"],
+			"raw-anchor-text-mismatch": ["真人消息与原始记录不一致，跳过", "warn"],
+			"raw-tool-count-mismatch": ["工具记录数量对不上，跳过", "info"],
+			"raw-order-mismatch": ["工具记录顺序对不上，跳过", "info"],
+			"raw-interval-conflict": ["多轮对话指向同一段原始记录，跳过", "info"],
+			"raw-interval-multi-round": ["多轮对话落在同一段原始记录里，跳过", "info"],
+			"raw-interval-order-conflict": ["对话轮次与原始记录顺序冲突，跳过", "info"],
+			"raw-membership-mismatch": ["整理出的成员与原始记录不一致，跳过", "warn"],
+			"input-too-large": ["这一轮内容太长，超过输入上限，跳过", "info"],
+			"raw:no-raw-file": ["该会话没有原始记录文件，跳过", "info"],
+			"raw:empty": ["原始记录文件为空，跳过", "info"],
+			"raw:raw-read-failed": ["原始记录读取失败，跳过", "warn"],
+			"raw:raw-parse-error": ["原始记录格式损坏，跳过", "warn"],
+			"raw:raw-duplicate-seq": ["原始记录存在重复编号，跳过", "warn"],
+			"scan-failed": ["无法核对对话轮次，跳过", "warn"]
+		};
+		function injTgroupReason(reason) {
+			var r = String(reason == null ? "" : reason);
+			if (Object.prototype.hasOwnProperty.call(INJ_TG_TEXT, r)) return { label: INJ_TG_TEXT[r][0], tone: INJ_TG_TEXT[r][1], code: r };
+			if (r.indexOf("gate:") === 0) return { label: "未通过触发条件，已跳过", tone: "muted", code: r };
+			if (r.indexOf("raw:") === 0) return { label: "原始记录不可用或不完整，已跳过", tone: "warn", code: r };
+			if (r.indexOf("events:") === 0) return { label: "原始事件整理失败，跳过", tone: "warn", code: r };
+			if (r.indexOf("skeleton:") === 0) return { label: "整理骨架生成失败，跳过", tone: "warn", code: r };
+			if (r.indexOf("prompt:") === 0) return { label: "发送内容生成失败，跳过", tone: "warn", code: r };
+			if (r.indexOf("call:") === 0) return { label: "模型调用失败，已保持原样", tone: "warn", code: r };
+			if (r.indexOf("response:") === 0) return { label: "模型返回内容不合格式，已保持原样", tone: "warn", code: r };
+			if (r.indexOf("analysis:") === 0) return { label: "摘要未通过检查，已保持原样", tone: "warn", code: r };
+			if (r.indexOf("line:") === 0) return { label: "摘要记录生成失败，已保持原样", tone: "warn", code: r };
+			if (r.indexOf("verify:") === 0) return { label: "摘要与原始记录不一致，已保持原样", tone: "warn", code: r };
+			if (r.indexOf("placement:") === 0) return { label: "无法安全替换旧内容，已保持原样", tone: "warn", code: r };
+			if (r.indexOf("config:") === 0) return { label: "设置未通过校验或未开启", tone: "muted", code: r };
+			return { label: r ? ("未通过：" + r) : "未通过", tone: "warn", code: r };
+		}
+		function injTgroupDiagnostic(data, sid) {
+			var d = data && typeof data === "object" ? data : {};
+			var ctrl = d.control && typeof d.control === "object" ? d.control : {};
+			var rawTg = ctrl.tgroup;
+			var cfg = rawTg && typeof rawTg === "object" && !Array.isArray(rawTg) ? rawTg : null;
+			var enabled = !!(cfg && cfg.enabled === true);
+			var bare = injNormSid(sid);
+			var allowed = !!(cfg && Array.isArray(cfg.allowSessions) && cfg.allowSessions.some(function (x) { return injNormSid(x) === bare; }));
+			var masterOn = ctrl.enabled === true;
+			var lf = d.lastFold && typeof d.lastFold === "object" ? d.lastFold : null;
+			var own = !!(lf && (d.lastFoldPerSession !== false || (lf.sessionId && injNormSid(lf.sessionId) === bare)));
+			var report = null;
+			if (own) {
+				if (lf.tgroup && typeof lf.tgroup === "object") report = lf.tgroup;
+				else if (lf.transcriptBudget && lf.transcriptBudget.tgroup && typeof lf.transcriptBudget.tgroup === "object") report = lf.transcriptBudget.tgroup;
+			}
+			var diag = { enabled: enabled, allowed: allowed, masterOn: masterOn, report: report, key: "off", tone: "muted", label: "未开启", detail: "", code: "", metrics: [], skipped: [], round: null, savedBytes: 0, g: null };
+			var skip = report && Array.isArray(report.skipped) ? report.skipped : [];
+			diag.skipped = skip.map(function (x) {
+				var rr = injTgroupReason(x && x.reason);
+				return { round: x && x.round, label: rr.label, code: String((x && x.reason) || ""), bytes: x && x.bytes, max: x && x.max };
+			});
+			if (!enabled) {
+				diag.detail = "开启后，仅参与折叠的会话在常规折叠后仍超出预算时，才可能整理一个旧轮；每轮折叠最多尝试一次。";
+				return diag;
+			}
+			if (!masterOn) {
+				diag.key = "standby"; diag.label = "总开关已关闭";
+				diag.detail = "折叠总开关关闭时不会触发；打开总开关后生效。";
+				return diag;
+			}
+			if (!allowed) {
+				diag.key = "blocked"; diag.tone = "warn"; diag.label = "当前会话未纳入自动整理名单";
+				diag.detail = "只有名单内的会话会触发。修改参与折叠的会话时，该名单会自动同步。";
+				return diag;
+			}
+			if (!report) {
+				diag.key = "waiting"; diag.tone = "info"; diag.label = "等待下一次折叠";
+				diag.detail = "当前会话还没有开启后的运行记录。打开开关本身不会触发折叠；需要等一次仍超出预算的跨轮折叠。";
+				return diag;
+			}
+			var status = String(report.status || "");
+			var reason = String(report.reason || "");
+			if (status === "applied") {
+				diag.key = "applied"; diag.tone = "ok"; diag.round = report.round; diag.g = report.g || null; diag.savedBytes = Number(report.tgroupSavedBytes) || 0;
+				diag.label = "已整理第 " + (report.round != null ? report.round : "?") + " 轮";
+				diag.code = "applied";
+				diag.detail = "一条工具组摘要替换了这一轮的全部工具结果记录，净省 " + injNum(diag.savedBytes) + " B；其他内容保持不变。";
+				if (report.memberCount != null) diag.metrics.push(report.memberCount + " 条工具结果");
+				if (report.call && report.call.route) diag.metrics.push("模型 " + String(report.call.route.provider || "") + " / " + String(report.call.route.model || ""));
+				if (report.call && Number.isFinite(Number(report.call.wallMs))) diag.metrics.push("耗时 " + injNum(report.call.wallMs) + " 毫秒");
+				if (report.call && report.call.usage && Number.isFinite(Number(report.call.usage.totalTokens))) diag.metrics.push("tokens " + injNum(report.call.usage.totalTokens));
+				return diag;
+			}
+			if (status === "skipped") {
+				var info = injTgroupReason(reason);
+				diag.key = "skipped"; diag.code = reason; diag.label = info.label; diag.tone = info.tone;
+				var after = Number(report.baselineAfterBytes);
+				var budget = Number(ctrl.transcriptBudgetBytes);
+				if (reason === "baseline-met") {
+					diag.detail = (Number.isFinite(after) && Number.isFinite(budget) && budget > 0)
+						? "常规折叠后为 " + injNum(after) + " B，没有超过预算 " + injNum(budget) + " B，所以不需要调用模型。"
+						: "常规折叠后没有超过预算，所以不需要调用模型。";
+				} else if (reason === "no-eligible-round") {
+					diag.detail = "没有找到同时满足原始记录可核对、顺序一致和输入上限的旧轮；" + (diag.skipped.length ? "各轮跳过原因见下。" : "本次没有调用模型。");
+				} else if (reason === "budget-disabled") {
+					diag.detail = "当前没有启用转录预算；没有体积门槛时不会生成工具组摘要。";
+				} else if (reason.indexOf("gate:") === 0) {
+					diag.detail = "当前触发条件未满足；没有调用模型，已有折叠结果不受影响。";
+				} else if (reason.indexOf("raw:") === 0 || reason === "scan-failed") {
+					diag.detail = "原始记录或对话轮次无法核对，已跳过；已有折叠结果不受影响。";
+				} else {
+					diag.detail = "未达到整理条件，已跳过；没有产生半成品。";
+				}
+				if (report.call && report.call.attempted) {
+					if (report.call.route) diag.metrics.push("模型 " + String(report.call.route.provider || "") + " / " + String(report.call.route.model || ""));
+					if (Number.isFinite(Number(report.call.wallMs))) diag.metrics.push("耗时 " + injNum(report.call.wallMs) + " 毫秒");
+				}
+				return diag;
+			}
+			if (status === "fallback") {
+				var finfo = injTgroupReason(reason);
+				diag.key = "fallback"; diag.tone = finfo.tone || "warn"; diag.code = reason; diag.label = finfo.label;
+				diag.detail = "已整轮保持原样，没有写入摘要，也没有只改写一半。";
+				if (reason === "insufficient-net-saving") {
+					var sb = Number(report.savedBytes);
+					diag.detail = "整理后的净节省为 " + (Number.isFinite(sb) ? injNum(sb) : "?") + " B，没有达到最低节省要求；整轮保持原样。";
+				}
+				var call2 = report.call;
+				if (call2 && call2.attempted) {
+					if (call2.route) diag.metrics.push("模型 " + String(call2.route.provider || "") + " / " + String(call2.route.model || ""));
+					if (Number.isFinite(Number(call2.wallMs))) diag.metrics.push("耗时 " + injNum(call2.wallMs) + " 毫秒");
+					if (call2.usage && Number.isFinite(Number(call2.usage.totalTokens)) && Number(call2.usage.totalTokens) > 0) diag.metrics.push("tokens " + injNum(call2.usage.totalTokens));
+				}
+				return diag;
+			}
+			if (status === "disabled") {
+				diag.key = "disabled"; diag.tone = "muted"; diag.code = reason;
+				var din = injTgroupReason(reason);
+				diag.label = "未开启";
+				diag.detail = din.label + "；本次只进行了常规折叠。";
+				return diag;
+			}
+			diag.key = "unknown"; diag.tone = "warn"; diag.label = "未识别的整理状态"; diag.code = status || reason;
+			diag.detail = "运行记录缺少可识别的状态（" + (status || "空") + "）；以已有折叠结果为准。";
+			return diag;
+		}
+		function injTimeLabel(ts) {
+			var n = Number(ts);
+			if (!isFinite(n) || n <= 0) return "";
+			var d = new Date(n), p = function (x) { return (x < 10 ? "0" : "") + x; };
+			return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+		}
+		function injIssueSourceLabel(src) {
+			var s = String(src == null ? "" : src);
+			if (s === "fold-errors") return "后台折叠记录";
+			if (s === "last-fold") return "最近一次折叠";
+			if (s === "tgroup") return "旧轮自动整理";
+			if (s === "action") return "面板操作";
+			if (s === "status") return "状态刷新";
+			return s;
+		}
+		// Collect everything that should be shown in "运行诊断": request errors, persisted fold errors and unsafe Tgroup outcomes.
+		function injectIssues(data, sid, statusErr, actionErr) {
+			var out = [];
+			if (statusErr) out.push({ key: "status", tone: "danger", title: "无法获取最新状态", detail: String(statusErr), source: "状态刷新", sourceRaw: "/api/context-inject/status", time: "" });
+			if (actionErr) out.push({ key: "action", tone: "danger", title: "上一次操作没有完成", detail: String(actionErr), source: "面板操作", sourceRaw: "panel", time: "" });
+			var d = data && typeof data === "object" ? data : {};
+			var lf = d.lastFold && typeof d.lastFold === "object" ? d.lastFold : null;
+			var lfT = lf ? Number(lf.t) : NaN;
+			var fes = Array.isArray(d.foldErrors) ? d.foldErrors : [];
+			fes.slice(0, 4).forEach(function (e, i) {
+				if (!e || typeof e !== "object") return;
+				var isDrift = e.kind === "foldtext-drift";
+				var title = e.err ? "后台折叠出现异常" : (isDrift ? "内容核对不一致，本次未折叠" : ("后台折叠记录" + (e.kind ? " · " + String(e.kind) : "")));
+				var detail = e.err ? String(e.err) : (isDrift ? ("旧转录与预期内容不一致，为避免丢失内容本次保持原样（旧 " + injNum(e.ownBytes) + " B / 新 " + injNum(e.foldBytes) + " B）。") : String(e.kind || "没有提供错误说明"));
+				var t = Number(e.t);
+				var old = Number.isFinite(t) && Number.isFinite(lfT) && t < lfT;
+				out.push({ key: "fe" + i, tone: "warn", title: title, detail: detail, source: "后台折叠记录", sourceRaw: "fold-errors", time: injTimeLabel(t), code: [e.trigger, e.step != null ? "步骤 " + e.step : ""].filter(Boolean).join(" · "), old: old });
+			});
+			if (lf && lf.condenseErr) out.push({ key: "ce", tone: "warn", title: "最近一次折叠包含旧版压缩错误", detail: String(lf.condenseErr), source: "最近一次折叠", sourceRaw: "last-fold", time: injTimeLabel(lfT), code: String(lf.condenseErrKind || "") });
+			var tg = injTgroupDiagnostic(d, sid);
+			if (tg.report) {
+				var st = String(tg.report.status || "");
+				var rs = String(tg.report.reason || "");
+				if (st === "fallback") {
+					out.push({ key: "tg", tone: "warn", title: "旧轮自动整理未采纳，已保持原样", detail: tg.label + "；整轮内容没有改动，也没有只改写一半。", source: "旧轮自动整理", sourceRaw: "tgroup", time: "", code: tg.code });
+				} else if (st === "skipped" && /^(raw:|scan-failed)/.test(rs)) {
+					out.push({ key: "tg", tone: "warn", title: "旧轮自动整理因原始记录问题跳过", detail: tg.label + "；已有折叠结果不受影响。", source: "旧轮自动整理", sourceRaw: "tgroup", time: "", code: tg.code });
+				} else if (st === "disabled" && /^config:/.test(rs) && rs !== "config:disabled" && rs !== "config:missing") {
+					out.push({ key: "tg", tone: "warn", title: "旧轮自动整理的设置未通过校验", detail: "请关闭后重新开启；在此之前不会调用模型，已有折叠结果不受影响。", source: "旧轮自动整理", sourceRaw: "tgroup", time: "", code: tg.code });
+				}
+			}
+			return out;
+		}
+
 		function InjectView(props) {
 			var _d = useState(null), data = _d[0], setData = _d[1];
 			var _e = useState(null), err = _e[0], setErr = _e[1];
 			var _on = useState(false), on = _on[0], setOn = _on[1];
 			var _sel = useState({}), sel = _sel[0], setSel = _sel[1];
 			var _ws = useState({}), wss = _ws[0], setWss = _ws[1];
-			// v1.9：顶部「AI 输出压缩档」chips 已删（每会话在 composer 独立选档）→ cd 全局档状态移除
-			var _mdlErr = useState(null), mdlErr = _mdlErr[0], setMdlErr = _mdlErr[1];
-			// v1.8 压缩模型：目录（providers/models）+ 当前覆盖值
-			var _mdl = useState(null), mdl = _mdl[0], setMdl = _mdl[1];
-			var _selP = useState(""), selP = _selP[0], setSelP = _selP[1];
-			var _selM = useState(""), selM = _selM[0], setSelM = _selM[1];
-			var _picked = useState(false), picked = _picked[0], setPicked = _picked[1];
 			var _ow = useState({}), openWs = _ow[0], setOpenWs = _ow[1];
 			// LOGcompiler「会话记录」区分组展开态（独立于白名单 openWs，避免互相影响）
 			var _lgow = useState({}), lgOpenWs = _lgow[0], setLgOpenWs = _lgow[1];
@@ -460,6 +1234,8 @@ window.__ModuleLoader__.load({
 			// 右键菜单（会话 chip → 导出 LOG / 复制会话 ID）【取自 RCS-0.1.0 返回包】
 			//   菜单只在"有菜单"时挂全局监听：点空白/Escape/滚动都关掉（滚动用捕获阶段，容器内滚动也生效）。
 			var _ctx = useState(null), ctxMenu = _ctx[0], setCtxMenu = _ctx[1];
+			var _wsq = useState(""), wsQuery = _wsq[0], setWsQuery = _wsq[1];
+			var _se = useState(null), statusErr = _se[0], setStatusErr = _se[1];
 			useEffect(function () {
 				if (!ctxMenu) return;
 				var close = function () { setCtxMenu(null); };
@@ -474,36 +1250,6 @@ window.__ModuleLoader__.load({
 				};
 			}, [ctxMenu]);
 			var cur = (props && props.sessionId) || null;
-			// #7 maxtokens UI 输入：存"编辑中的值"；null=未编辑，展示当前 control.condenseMaxTokens
-			var _mtInp = useState(""), mtInp = _mtInp[0], setMtInp = _mtInp[1];
-			var curMT = (data && data.control && typeof data.control.condenseMaxTokens === 'number') ? data.control.condenseMaxTokens : null; // null=跟随默认(700)
-			function saveMaxTokens(v) { // v: number|null
-				setBusy(true);
-				fetch("/api/context-inject/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ condenseMaxTokens: v }) })
-					.then(function (r) { return r.json(); }).then(function (resp) { if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp)); setMtInp(""); return status(); })
-					.catch(function (x) { setErr(String((x && x.message) || x)); }).finally(function () { setBusy(false); });
-			}
-			// 【取自 RCS-0.1.0 返回包】condenseMinBytes UI 输入：与 maxtokens 同盒同排；存"编辑中的值"，空=清除(回内置 240)
-			var _mbInp = useState(""), mbInp = _mbInp[0], setMbInp = _mbInp[1];
-			var curMB = (data && data.control && typeof data.control.condenseMinBytes === 'number') ? data.control.condenseMinBytes : null; // null=跟随默认(240)
-			function saveMinBytes(v) { // v: number|null（null=清除该字段，回落内置 240）
-				setBusy(true);
-				fetch("/api/context-inject/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ condenseMinBytes: v }) })
-					.then(function (r) { return r.json(); }).then(function (resp) { if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp)); setMbInp(""); return status(); })
-					.catch(function (x) { setErr(String((x && x.message) || x)); }).finally(function () { setBusy(false); });
-			}
-			// #10 自定义压缩提示词：编辑中的 single/keys；null=用内置默认
-			var _ps = useState({ single: "", keys: "" }), prompts = _ps[0], setPrompts = _ps[1];
-			var _showD = useState(false), showDefPrompts = _showD[0], setShowDefPrompts = _showD[1]; // 是否展开查看默认提示词
-			var defaultPrompts = (data && data.runtime && data.runtime.defaultPrompts) || null; // 内置默认(single/keys)
-			var curPrompts = (data && data.control && data.control.prompts && typeof data.control.prompts === 'object') ? data.control.prompts : null; // null=内置默认
-			function savePrompts(patch) {
-				setBusy(true);
-				fetch("/api/context-inject/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompts: patch || null }) })
-					.then(function (r) { return r.json(); }).then(function (resp) { if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp)); setPrompts({ single: "", keys: "" }); return status(); })
-					.catch(function (x) { setErr(String((x && x.message) || x)); }).finally(function () { setBusy(false); });
-			}
-
 			// 一次采样落到本视图状态（原 status().then 的主体，逐字保留；现由共享采样器的订阅回调驱动）
 			function applyStatus(s) {
 				setData(s);
@@ -520,24 +1266,20 @@ window.__ModuleLoader__.load({
 			// 失败同样经快照 err 回到下面的订阅回调（错误处理口径不变）。
 			function status() { return ciStatus.refresh(cur || ""); }
 			function save(patch) {
-				setBusy(true);
+				setBusy(true); setErr(null);
 				return fetch("/api/context-inject/config", {
 					method: "POST", headers: { "Content-Type": "application/json" },
 					body: JSON.stringify(patch || { enabled: on, sessions: Object.keys(sel).filter(function (k) { return sel[k]; }) }),
-				}).then(function (r) { return r.json(); }).then(function (resp) {
-					if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp));
-					return status();
-				}).catch(function (x) { setErr(String((x && x.message) || x)); }).finally(function () { setBusy(false); });
+				}).then(injReadApi).then(function () { return status(); }).catch(function (x) { setErr("保存折叠设置失败：" + injErrText(x)); }).finally(function () { setBusy(false); });
 			}
 			useEffect(function () {
-				loadModels(); // v1.8：压缩模型目录（一次性；轮询只刷 status）
 				// 轮询周期 2s → 0.5s：后台折叠常在 2s 内就落定，「在飞 → 已完成」这整段状态会被 2s 采样整段跳过，
 				//   用户看不到「上一轮输出压缩中…」。0.5s 下 2s 的折叠约能采到 4 次。
 				// v2.3：采样面收口到模块级 ciStatus（与会话页「压缩中」小标同一轮采样、同一 500ms 周期）；
 				//   本视图只订阅快照，不再自建 setInterval ⇒ 两个消费者合计仍只有一份定时器，卸载由 refCount 停掉。
 				return ciStatus.subscribe(cur || "", function (snap) {
-					if (snap && snap.err) { setErr(String((snap.err && snap.err.message) || snap.err)); return; }
-					if (snap && snap.data) applyStatus(snap.data);
+					if (snap && snap.err) { setStatusErr(injErrText(snap.err)); return; }
+					if (snap && snap.data) { setStatusErr(null); applyStatus(snap.data); }
 				});
 			}, [cur]);
 			// v1.9：本会话档位经 /session 端点读写（与 composer 同一通道）——
@@ -545,59 +1287,14 @@ window.__ModuleLoader__.load({
 			// 保证白名单与 sessionModes 永远一致：无"白名单内却无档"的悬空态（插件侧无档=不折叠）。
 			function setSessionMode(id, mode) {
 				if (!id) return Promise.resolve();
-				setBusy(true);
+				setBusy(true); setErr(null);
 				return fetch("/api/context-inject/session", {
 					method: "POST", headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ sessionId: id, mode: mode }),
-				}).then(function (r) { return r.json(); }).then(function (resp) {
-					if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp));
-					return status();
-				}).catch(function (x) { setErr(String((x && x.message) || x)); }).finally(function () { setBusy(false); });
+				}).then(injReadApi).then(function () { return status(); }).catch(function (x) { setErr("切换本会话折叠状态失败：" + injErrText(x)); }).finally(function () { setBusy(false); });
 			}
 			function toggleSession(id) {
 				setSessionMode(id, sel[id] ? "none" : "off");
-			}
-			// v1.8/v1.9：压缩模型目录。不带 provider = 列 provider；带 provider = 列该 provider 的模型
-			// （listModels 可能是网络调用，故按需拉取，不在轮询里刷新）。错误上浮到面板（mdlErr）。
-			function loadModels(provider) {
-				// 模型列表走 POST（body 传 provider），避免依赖 query 解析；列 provider 用 GET
-				var req = provider
-					? fetch("/api/context-inject/models", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: provider }) })
-					: fetch("/api/context-inject/models", { headers: { "Content-Type": "application/json" } });
-				return req
-					.then(function (r) { return r.json(); })
-					.then(function (j) {
-						if (!j) return;
-						if (j.ok === false) { setMdlErr((j && j.error) || "模型目录请求失败"); return; }
-						setMdlErr(null);
-						if (provider) setMdl(function (prev) { return Object.assign({}, prev, { models: j.models || [] }); });
-						else {
-							setMdl(j);
-							// 仅当用户尚未手动选择时，才用 current 初始化；否则初始请求晚到会清掉用户的选择（竞态）
-							if (!picked && j.current && j.current.provider) { setSelP(j.current.provider); setSelM(j.current.model || ""); loadModels(j.current.provider); }
-							else if (!picked) { setSelP(""); setSelM(""); }
-						}
-					})
-					.catch(function (x) { setMdlErr("模型目录不可用：" + String((x && x.message) || x)); });
-			}
-			// v1.9：select 收口 —— provider 首项「跟随会话模型」= 清除覆盖（provider/model 一并传 null）；
-			// 选 provider 即拉该 provider 模型列表；选 model 即保存成对覆盖（半配置由 host 忽略）。
-			function onProviderChange(ev) {
-				var p = ev && ev.target ? ev.target.value : "";
-				setPicked(true);
-				if (!p) {
-					setSelP(""); setSelM("");
-					setMdl(function (m) { return m ? Object.assign({}, m, { models: [] }) : m; });
-					save({ condenseProvider: null, condenseModel: null });
-					return;
-				}
-				setSelP(p); setSelM("");
-				loadModels(p);
-			}
-			function onModelChange(ev) {
-				var m = ev && ev.target ? ev.target.value : "";
-				setSelM(m);
-				if (m) save({ condenseProvider: selP, condenseModel: m });
 			}
 		function toggleGroup(w) {
 				setOpenWs(function (prev) { var n = Object.assign({}, prev); if (n[w]) delete n[w]; else n[w] = true; return n; });
@@ -650,49 +1347,54 @@ window.__ModuleLoader__.load({
 			var lfOn = !!(data && data.control && data.control.enabled);
 			var wsNames = Object.keys(wss).sort();
 
-			function chip(s, curChip) {
+			function chip(s) {
 				var ttl = s.title || "";
 				var label = ttl || shortId(s.id);
-				// 右键出菜单（导出 LOG / 复制会话 ID）；stopPropagation 防止顺带触发 chip 的勾选
-				// 【取自 RCS-0.1.0 返回包】
-				return e("span", { key: s.id, className: "ci-chip" + (sel[s.id] ? " ci-chipon" : ""), role: "checkbox", "aria-checked": !!sel[s.id], tabIndex: 0, onClick: function () { toggleSession(s.id); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleSession(s.id); } }, title: s.id + (s.workspace ? " @ " + s.workspace : "") + "（右键可导出 LOG）",
+				var onChip = !!sel[s.id];
+				return e("button", {
+					key: s.id, type: "button", role: "checkbox", "aria-checked": onChip, disabled: busy,
+					className: "inj-ws-item" + (onChip ? " is-on" : ""),
+					title: s.id + (s.workspace ? " @ " + s.workspace : "") + (onChip ? " · 已在自动折叠名单中" : " · 未加入自动折叠名单") + "。左键切换；右键可导出 LOG 或复制会话 ID。",
+					onClick: function () { toggleSession(s.id); },
 					onContextMenu: function (ev) {
 						ev.preventDefault(); ev.stopPropagation();
 						setCtxMenu({ x: ev.clientX, y: ev.clientY, sid: s.id, title: ttl || shortId(s.id), hasLog: lgHasLog(s.id) });
 					} },
-					(sel[s.id] ? "✓ " : "") + label);
+					e("span", { className: "inj-ws-check", "aria-hidden": "true" }, onChip ? "✓" : ""),
+					e("span", { className: "inj-ws-title" }, label),
+					e("code", { className: "inj-ws-short" }, shortId(s.id)));
 			}
 			function msgBlock(b, i, roundId) {
 				var id = roundId + ":" + i;
 				var open = !!expanded[id];
+				if (b.k === "g") return e(TgroupBlock, { key: id, payload: b.t, open: open, onToggle: function () { toggleExpand(id); } });
 				if (b.k === "t") {
-					// 【修复·本地缺陷#2】【取自 RCS-0.1.0 返回包】状态判定改为"整行找状态 token"：
-					// 旧实现 /OK$/ 只认行尾 OK → 结构化 [T]（…|read|文件|OK|P1…，status 不在行尾）恒被误判为 err。
-					// 现按 | 切分取首个状态 token；兼容 OK|FAIL|ERR|PARTIAL|CANCEL（仅 OK 绿，其余红）。
 					var st = String(b.t).split("|").map(function (s) { return s.trim(); })
 						.filter(function (s) { return /^(OK|FAIL|ERR|PARTIAL|CANCEL)$/.test(s); })[0] || "";
 					var ok = st === "OK";
-					// 超长 [T] 行同样走点击折叠（与消息块同规则），避免长工具结果把面板撑爆。
-					return e("div", { key: id, className: "ci-t" + (ok ? " ci-t-ok" : " ci-t-err") },
-						e("div", { className: "ci-text" + (open ? "" : " ci-clamp"), role: "button", tabIndex: 0, "aria-expanded": !!open, onClick: function () { toggleExpand(id); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleExpand(id); } }, title: open ? "收起" : "展开" },
-							"▸ " + b.t));
+					return e("div", { key: id, className: "inj-tline " + (ok ? "is-ok" : "is-fail") },
+						e("div", { className: "inj-tline-txt", role: "button", tabIndex: 0, "aria-expanded": !!open, onClick: function () { toggleExpand(id); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleExpand(id); } }, title: "工具结果记录 · 点击" + (open ? "收起" : "展开") + "全文" },
+							e("span", { className: "inj-tdot", "aria-hidden": "true" }),
+							e("span", { className: "inj-tline-code" + (open ? "" : " ci-clamp") }, b.t)));
 				}
-				// 角色标记（等宽、同尺寸，时间线不因新增「推理」行而重排）：
-				//   u=你 / r=推理（EXTREASON 外置推理简报）/ 其余=AI。图标放 role 左边与 AI 行同槽位。
 				var isU = b.k === "u", isR = b.k === "r";
-				var ico = isR ? "\u25C8 " : "";
 				var role = isU ? "你" : (isR ? "推理" : "AI");
-				return e("div", { key: id, className: "ci-msg " + (isU ? "ci-u" : isR ? "ci-r" : "ci-a") },
-					e("div", { className: "ci-text" + (open ? "" : " ci-clamp"), role: "button", tabIndex: 0, "aria-expanded": !!open, onClick: function () { toggleExpand(id); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleExpand(id); } }, title: open ? "收起" : "展开" },
-						e("span", { className: "ci-role" }, ico + role), b.t));
+				var roleTitle = isU ? "你发送的消息" : (isR ? "推理简报（模型思考的精简记录）" : "助手回复");
+				var cls = isU ? "is-u" : (isR ? "is-r" : "is-a");
+				return e("div", { key: id, className: "inj-msg " + cls },
+					e("div", { className: "inj-msg-txt ci-text", role: "button", tabIndex: 0, "aria-expanded": !!open, onClick: function () { toggleExpand(id); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleExpand(id); } }, title: "点击" + (open ? "收起" : "展开") + "全文" },
+						e("span", { className: "inj-role", title: roleTitle }, role),
+						e("span", { className: "inj-msg-body" + (open ? "" : " ci-clamp") }, b.t)));
 			}
 			function timeline(rounds2) {
-				if (!rounds2.length) return e("div", { className: "ci-sub" }, "尚无折叠记录（对话跨轮后自动生成）");
-				return rounds2.map(function (r) {
-					return e("div", { key: r.n, className: "ci-rnd" },
-						e("div", { className: "ci-rndtag" }, "ROUND " + r.n),
-						e("div", { className: "ci-flow" }, r.blocks.map(function (b, i) { return msgBlock(b, i, r.n); })));
-				});
+				if (!rounds2.length) return e("div", { className: "inj-empty" }, "尚无折叠记录（对话跨轮后自动生成）");
+				return e("div", { className: "inj-timeline" }, rounds2.map(function (r) {
+					return e("div", { key: r.n, className: "inj-round" },
+						e("div", { className: "inj-round-head" },
+							e("span", { className: "inj-round-badge", title: "对话轮次 " + r.n }, "ROUND " + r.n),
+							e("span", { className: "inj-round-count", title: "这条记录里可展开查看的内容条数" }, r.blocks.length + " 条")),
+						e("div", { className: "inj-round-items" }, r.blocks.map(function (b, i) { return msgBlock(b, i, r.n); })));
+				}));
 			}
 			// ===== LOGcompiler「日志编译」区（并入本面板；数据来自 /status.logcompiler，写入 /api/logcompiler/config）=====
 			var _lgDir = useState(""), lgDir = _lgDir[0], setLgDir = _lgDir[1];
@@ -703,23 +1405,12 @@ window.__ModuleLoader__.load({
 			}, [data && data.logcompiler && data.logcompiler.control && data.logcompiler.control.logsDir]);
 			var lg = (data && data.logcompiler) || null;
 			// ===== 本会话压缩档（v1.11：从 composer dock 移入注入面板「当前会话」卡片）=====
-			var MODE_OPTS = [["none", "关"], ["off", "工具折叠"], ["single", "单压缩"], ["double", "双压缩"]];
+			var MODE_OPTS = [["none", "关"], ["off", "工具折叠"]]; // v1.10.80：单/双压缩已移除
 			function curOwn(id) {
-				var sm = data && data.control && data.control.sessionModes;
+				// v1.10.80：资格以白名单为唯一真值；sessionModes 已作废（旧 single/double/缺失档不能再造成 chip 悬空）。
+				var list = data && data.control && data.control.sessions;
 				var n = String(id || "").replace(/^session-/i, "");
-				if (sm && typeof sm === "object") { for (var k in sm) if (String(k).replace(/^session-/i, "") === n) return sm[k]; }
-				return null;
-			}
-			function pickMode(id, mode) {
-				if (!id) return;
-				setBusy(true);
-				fetch("/api/context-inject/session", {
-					method: "POST", headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ sessionId: id, mode: mode }),
-				}).then(function (r) { return r.json(); }).then(function (resp) {
-					if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp));
-					return status();
-				}).catch(function (x) { setErr(String((x && x.message) || x)); }).finally(function () { setBusy(false); });
+				return (Array.isArray(list) && list.some(function (s) { return String(s).replace(/^session-/i, "") === n; })) ? "off" : "none";
 			}
 			var lgCtrl = (lg && lg.control) || null;
 			var lgEnabled = !lgCtrl || lgCtrl.enabled !== false;
@@ -732,14 +1423,11 @@ window.__ModuleLoader__.load({
 				return true;
 			}
 			function lgPost(patch) {
-				setLgBusy(true);
+				setLgBusy(true); setErr(null);
 				return fetch("/api/logcompiler/config", {
 					method: "POST", headers: { "Content-Type": "application/json" },
 					body: JSON.stringify(patch || {}),
-				}).then(function (r) { return r.json(); }).then(function (resp) {
-					if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp));
-					return status();
-				}).catch(function (x) { setErr(String((x && x.message) || x)); }).finally(function () { setLgBusy(false); });
+				}).then(injReadApi).then(function () { return status(); }).catch(function (x) { setErr("保存日志导出设置失败：" + injErrText(x)); }).finally(function () { setLgBusy(false); });
 			}
 			// —— 会话 → 转录文件（右键菜单 /「导出 LOG」按钮共用；文件名规则与插件 normKey、host lgKey 一致）——
 			// 【取自 RCS-0.1.0 返回包】
@@ -773,278 +1461,487 @@ window.__ModuleLoader__.load({
 			}
 			function logSec() {
 				var files = (lg && lg.files) || [];
-				var dirIn = { fontFamily: "inherit", fontSize: 11, lineHeight: "18px", color: "inherit", background: "rgba(127,127,150,.06)", border: "1px solid var(--dsw-alias-border-l2,rgba(127,127,150,.35))", borderRadius: 7, padding: "2px 6px", minWidth: 110, flex: "1 1 120px", maxWidth: 180 };
-				return e("div", { className: "ci-sec" },
-					e("div", { className: "ci-sech" }, "日志编译 · LOGcompiler",
-						e("span", { className: "ci-badge " + ((lg && lg.mounted) ? "ci-on" : "ci-off"), style: { marginLeft: 6 }, title: (lg && lg.mounted) ? "插件已装载" : "插件未装载（仅配置保存）" })),
-					(!(lg && lg.mounted) ? e("div", { className: "ci-sub", style: { color: "rgba(255,170,90,.9)" } }, "LOGcompiler 插件未装载：设置先保存，装载后生效") : null),
-					e("div", { className: "ci-toggle ci-lg" + (lgEnabled ? " ci-lgon" : ""), style: { marginTop: 6 }, onClick: function () { lgPost({ enabled: !lgEnabled }); } },
-						e("span", { className: "ci-switch" }), e("span", { style: { fontSize: 12 } }, lgEnabled ? "记录中" : "已暂停")),
-					e("div", { className: "ci-sub", style: { margin: "8px 0 4px" } }, "输出目录：" + ((lg && lg.logsDir) || "(内部默认 <state>/transcripts)")),
-					e("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } },
-						e("input", { style: dirIn, placeholder: "留空=内部默认", value: lgDir, onChange: function (ev) { setLgDir((ev && ev.target && ev.target.value) || ""); } }),
-						e("button", { className: "ci-btn", disabled: lgBusy, onClick: function () { lgPost({ logsDir: lgDir.trim() || null }); } }, "保存目录"),
-						e("button", { className: "ci-btn", disabled: lgBusy, onClick: function () { setLgDir(""); lgPost({ logsDir: null }); } }, "恢复默认")),
-					e("div", { className: "ci-grp", style: { marginTop: 6 } },
-						e("div", { className: "ci-grphd", style: { cursor: "default" } },
-							e("span", { style: { flex: 1 } }, "会话记录 · 按工作区"),
-							e("span", { className: "ci-sub" }, lgEnabled ? "默认全开" : "已停")),
-						wsNames.length ? wsNames.map(function (w) {
-							var list = (wss[w] || []).filter(function (s) { return !s.archived; });
-							if (!list.length) return null;
-							var open = !!lgOpenWs[w] || (wsNames.length === 1); // 单工作区默认展开
-							var recN = 0; list.forEach(function (s) { if (lgRec(s.id)) recN++; });
-							return e("div", { key: w, className: "ci-grp" + (open ? " ci-open" : "") },
-								e("div", { className: "ci-grphd", role: "button", tabIndex: 0, "aria-expanded": !!open, onClick: function () { toggleLgGroup(w); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleLgGroup(w); } } },
-									e("span", { className: "ci-caret" }, "▶"),
-									e("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w || "(未分组)"),
-									e("span", { className: "ci-sub" }, recN + "/" + list.length)),
-								(open ? e("div", { className: "ci-chips" }, list.map(function (s) {
-									var rec = lgRec(s.id);
-									return e("span", { key: s.id, className: "ci-chip" + (rec ? " ci-chipon" : ""), role: "checkbox", "aria-checked": !!rec, tabIndex: 0, title: s.id + (s.workspace ? " @ " + s.workspace : "") + (rec ? " · 记录中" : " · 已关") + "（右键可导出 LOG）", onClick: function () { lgPost({ sessionId: s.id, on: !rec }); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); lgPost({ sessionId: s.id, on: !rec }); } },
-										onContextMenu: function (ev) {
-											ev.preventDefault(); ev.stopPropagation();
-											setCtxMenu({ x: ev.clientX, y: ev.clientY, sid: s.id, title: s.title || shortId(s.id), hasLog: lgHasLog(s.id) });
-										} },
-										(rec ? "● " : "○ ") + (s.title || shortId(s.id)));
-								})) : null));
-						}) : e("div", { className: "ci-sub" }, "暂无会话")),
-					e("div", { className: "ci-sub", style: { marginTop: 6 } }, files.length ? "已生成 " + files.length + " 份转录文件" : "（尚无转录文件）"),
-					// 右键菜单：会话 chip 上右键弹出（fixed 定位；贴边时向内收，视口外不溢出）
-					// 【取自 RCS-0.1.0 返回包】菜单自身 stopPropagation，点它不会顺带关掉/触发底下的 chip。
-					ctxMenu ? e("div", {
-						className: "ci-ctx",
-						style: {
-							left: Math.max(6, Math.min(ctxMenu.x, (window.innerWidth || 1200) - 200)),
-							top: Math.max(6, Math.min(ctxMenu.y, (window.innerHeight || 800) - 110)),
+				var mounted = !!(lg && lg.mounted);
+				var lgnames = Object.keys(wss).sort();
+				var groupBlocks = lgnames.map(function (w) {
+					var list = (wss[w] || []).filter(function (s) { return s && !s.archived; });
+					if (!list.length) return null;
+					var open = !!lgOpenWs[w] || (lgnames.length === 1);
+					var recN = 0;
+					list.forEach(function (s) { if (lgRec(s.id)) recN++; });
+					var itemBlocks = list.map(function (s) {
+						var rec = lgRec(s.id);
+						return e("button", {
+							key: s.id, type: "button", role: "checkbox", "aria-checked": !!rec, disabled: lgBusy,
+							className: "inj-lg-item" + (rec ? " is-on" : ""),
+							title: (s.title || shortId(s.id)) + " · " + s.id + (s.workspace ? " @ " + s.workspace : "") + (rec ? " · 正在记录日志" : " · 未记录日志") + "。左键切换；右键可导出或复制会话 ID。",
+							onClick: function () { lgPost({ sessionId: s.id, on: !rec }); },
+							onContextMenu: function (ev) {
+								ev.preventDefault(); ev.stopPropagation();
+								setCtxMenu({ x: ev.clientX, y: ev.clientY, sid: s.id, title: s.title || shortId(s.id), hasLog: lgHasLog(s.id) });
+							},
 						},
-						onClick: function (ev) { ev.stopPropagation(); },
-						onContextMenu: function (ev) { ev.preventDefault(); ev.stopPropagation(); },
-					},
-						e("div", { className: "ci-ctx-hd", title: ctxMenu.sid }, ctxMenu.title),
-						e("button", { disabled: !ctxMenu.hasLog, title: ctxMenu.hasLog ? "" : "该会话还没有转录文件", onClick: function () { lgExport(ctxMenu.sid); setCtxMenu(null); } }, "导出 LOG"),
-						(!ctxMenu.hasLog ? e("div", { className: "ci-ctx-hd", style: { borderBottom: 0, marginBottom: 0, paddingTop: 0 } }, "该会话还没有转录文件") : null),
-						e("button", { onClick: function () { lgCopy(ctxMenu.sid); setCtxMenu(null); } }, "复制会话 ID")) : null);
+							e("span", { className: "inj-ws-check", "aria-hidden": "true" }, rec ? "✓" : ""),
+							e("span", { className: "inj-lg-title" }, s.title || shortId(s.id)),
+							e("code", { className: "inj-ws-short" }, shortId(s.id)));
+					});
+					return e("div", { key: w, className: "inj-lg-ws" },
+						e("button", { type: "button", className: "inj-lg-ws-hd", "aria-expanded": !!open, onClick: function () { toggleLgGroup(w); } },
+							e("span", { className: "inj-caret" }, open ? "▾" : "▸"),
+							e("span", { className: "inj-ws-name" }, w || "(未分组)"),
+							e("span", { className: "inj-ws-count", title: "已开启记录的会话数 / 该工作区会话总数" }, recN + "/" + list.length)),
+						(open ? e("div", { className: "inj-lg-items" }, itemBlocks) : null));
+				}).filter(Boolean);
+				return e("section", { className: "inj-card inj-log-card" },
+					e("div", { className: "inj-card-hd" },
+						e("div", null,
+							e("div", { className: "inj-eyebrow" }, "LOGCOMPILER"),
+							e("div", { className: "inj-card-title", title: "把会话内容另存为可导出的文本转录；与自动折叠互相独立，不影响折叠结果。" }, "日志导出")),
+						e("div", { className: "inj-card-hd-r" },
+							e("span", { className: "inj-soft-tag", title: "日志记录组件是否已就绪" }, mounted ? "已就绪" : "未就绪"),
+							e("button", { type: "button", role: "switch", "aria-checked": !!lgEnabled, "aria-label": "日志导出记录开关", title: "打开后，下面勾选的会话会把内容记录到输出目录；关闭只停止后续记录，不删除已有文件。", className: "inj-switch" + (lgEnabled ? " is-on" : ""), disabled: lgBusy, onClick: function () { if (!lgBusy) lgPost({ enabled: !lgEnabled }); } },
+								e("span", { className: "inj-switch-thumb" })))),
+					(!mounted ? e("div", { className: "inj-soft-warn" }, "日志记录组件尚未就绪：设置会先保存，组件就绪后再生效。") : null),
+					e("p", { className: "inj-card-desc" }, lgEnabled ? "正在把勾选的会话另存为可导出的日志；与折叠开关互不影响。" : "日志记录已暂停；打开右侧开关后继续，已有日志不会被删除。"),
+					e("details", { className: "inj-more inj-log-more" },
+						e("summary", { title: "展开设置输出目录，并选择哪些会话需要记录日志" }, "输出目录与记录范围",
+							e("span", { className: "inj-more-meta" }, files.length ? ("已有 " + files.length + " 份文件") : "尚无文件")),
+						e("div", { className: "inj-log-body" },
+							e("div", { className: "inj-field-lab", title: "保存日志文本文件的文件夹；留空时使用默认位置。" }, "日志输出到哪个目录"),
+							e("div", { className: "inj-inline-form" },
+								e("input", { className: "inj-input", placeholder: "留空 = 默认目录（状态目录下的 transcripts）", value: lgDir, "aria-label": "日志输出目录", onChange: function (ev) { setLgDir((ev && ev.target && ev.target.value) || ""); } }),
+								e("button", { type: "button", className: "inj-btn", disabled: lgBusy, title: "保存上面填写的目录；留空则使用默认目录", onClick: function () { lgPost({ logsDir: lgDir.trim() || null }); } }, "保存目录"),
+								e("button", { type: "button", className: "inj-btn is-ghost", disabled: lgBusy, title: "清除自定义目录，恢复默认位置", onClick: function () { setLgDir(""); lgPost({ logsDir: null }); } }, "恢复默认")),
+							e("div", { className: "inj-log-dirline" }, "当前目录：", e("code", { title: "当前实际生效的日志输出目录" }, (lg && lg.logsDir) || "默认目录（状态目录下的 transcripts）")),
+							e("div", { className: "inj-field-lab", title: "只有点亮的会话会写入日志；默认跟随白名单规则。" }, "记录哪些会话的日志"),
+							e("div", { className: "inj-log-groups" }, groupBlocks.length ? groupBlocks : e("div", { className: "inj-empty" }, "暂无可记录的会话")))));
 			}
-
 			// A档实验开关：工具结果结构化折叠（[T]+[V]，toolfold；默认 OFF）
 			var tfOn = !!(data && data.control && data.control.toolfoldStructured === true);
 			function setToolfold(on) {
-				fetch("/api/context-inject/config", {
+				if (busy) return;
+				setBusy(true); setErr(null);
+				return fetch("/api/context-inject/config", {
 					method: "POST", headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ toolfoldStructured: !!on }),
-				}).then(function (r) { return r.json(); }).then(function (resp) {
-					if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp));
-					return status();
-				}).catch(function (x) { setErr(String((x && x.message) || x)); });
+				}).then(injReadApi).then(function () { return status(); }).catch(function (x) { setErr("切换工具结果整理失败：" + injErrText(x)); }).finally(function () { setBusy(false); });
+			}
+			// [Tgroup] v1.10.84 实验开关：超预算时整理一个严格可证明的旧轮（默认 OFF）。
+			// 开关写 control.tgroup.enabled，服务端同时把 allowSessions 同步为注入白名单（去 session- 前缀）。
+			var tgOn = !!(data && data.control && data.control.tgroup && data.control.tgroup.enabled === true);
+			function setTgroup(on) {
+				if (busy) return;
+				setBusy(true); setErr(null);
+				return fetch("/api/context-inject/config", {
+					method: "POST", headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ tgroupEnabled: !!on }),
+				}).then(injReadApi).then(function () { return status(); }).catch(function (x) { setErr("切换旧轮工具组整理失败：" + injErrText(x)); }).finally(function () { setBusy(false); });
+			}
+
+			var curInfo = null;
+			if (cur) {
+				Object.keys(wss).some(function (w) {
+					var found = (wss[w] || []).filter(function (s) { return s && s.id === cur; })[0];
+					if (found) { curInfo = found; return true; }
+					return false;
+				});
+			}
+			var curTitle = (curInfo && curInfo.title) || (cur ? shortId(cur) : "未选择会话");
+			var curWs = (curInfo && curInfo.workspace) || "";
+			var curIn = !!(cur && sel[cur]);
+			var ctrl = (data && data.control) || {};
+			var budgetTotal = Number(ctrl.transcriptBudgetBytes);
+			if (!isFinite(budgetTotal) || budgetTotal < 0) budgetTotal = 0;
+			var keepRounds = Number(ctrl.transcriptKeepRounds);
+			if (!isFinite(keepRounds) || keepRounds < 0) keepRounds = 2;
+			var tgCfg = ctrl.tgroup && typeof ctrl.tgroup === "object" && !Array.isArray(ctrl.tgroup) ? ctrl.tgroup : {};
+			var tgDiag = injTgroupDiagnostic(data, cur || "");
+			var issues = injectIssues(data, cur || "", statusErr, err);
+
+			function headerEl() {
+				var statusTone, statusText, statusTip;
+				if (statusErr) { statusTone = "danger"; statusText = "状态异常"; statusTip = "无法从后台获取最新状态，下面可能显示的是上一次成功获取的数据。"; }
+				else if (!data) { statusTone = "off"; statusText = "正在载入"; statusTip = "正在读取当前配置与最近折叠状态。"; }
+				else if (finOn) { statusTone = "busy"; statusText = "正在折叠"; statusTip = "后台正在整理上一轮的转录；完成后会自动刷新。"; }
+				else if (on) { statusTone = "on"; statusText = "运行中"; statusTip = "总开关已打开；只有名单内的会话会在每轮结束后自动折叠旧转录。"; }
+				else { statusTone = "off"; statusText = "已暂停"; statusTip = "总开关已关闭；不会开始新的折叠，已有记录不受影响。"; }
+				var masterTitle = on
+					? "点击关闭总开关。关闭只会停止之后的新折叠，已生成的内容不会被还原。"
+					: "点击打开总开关。打开后，名单内会话会在每轮结束后自动折叠；默认只做规则整理，不调用模型。";
+				return e("header", { className: "inj-hero" + (on ? " is-on" : " is-off") },
+					e("div", { className: "inj-hero-main" },
+						e("div", { className: "inj-logo", "aria-hidden": "true" },
+							e("svg", { width: 26, height: 26, viewBox: "0 0 26 26", fill: "none" },
+								e("rect", { x: 1.5, y: 1.5, width: 23, height: 23, rx: 7.5, fill: "currentColor", opacity: .13 }),
+								e("path", { d: "M7 9h12M7 13h8.5M7 17h10.5", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" }))),
+						e("div", { className: "inj-hero-text" },
+							e("div", { className: "inj-eyebrow" }, "CONTEXTINJECTOR"),
+							e("h1", null, "上下文注入"),
+							e("p", { className: "inj-hero-sub" }, on
+								? "把旧对话自动整理成更紧凑的转录，减少重复发送。名单内会话跨轮后生效；整理失败时原样保留。"
+								: "自动折叠已暂停。打开总开关后，名单内会话会在每轮结束时把旧转录整理得更紧凑；已有内容不会被删除。"))),
+					e("div", { className: "inj-hero-actions" },
+						e("span", { className: "inj-status-pill is-" + statusTone, title: statusTip }, e("span", { className: "inj-status-dot", "aria-hidden": "true" }), statusText),
+						e("button", { type: "button", role: "switch", "aria-checked": !!on, "aria-label": "自动折叠总开关", disabled: busy || !data, title: masterTitle, className: "inj-master" + (on ? " is-on" : ""), onClick: function () { if (!busy && data) save({ enabled: !on, sessions: Object.keys(sel).filter(function (k) { return sel[k]; }) }); } },
+							e("span", { className: "inj-master-text" }, "总开关", e("b", null, on ? "已开启" : "已关闭")),
+							e("span", { className: "inj-master-track", "aria-hidden": "true" }, e("span", { className: "inj-master-thumb" })))));
+			}
+
+			function alertsEl() {
+				var list = [];
+				if (statusErr) list.push({ key: "status", tone: "danger", title: "无法获取最新状态", detail: statusErr + (data ? "（下面仍是上一次成功获取的数据，可能不是最新）" : ""), retry: status });
+				if (err) list.push({ key: "action", tone: "danger", title: "上一次操作没有完成", detail: err, dismiss: function () { setErr(null); } });
+				if (!list.length) return null;
+				return e("div", { className: "inj-alerts", role: "region", "aria-label": "错误提示" }, list.map(function (a) {
+					return e("div", { key: a.key, className: "inj-alert is-" + a.tone, role: "alert" },
+						e("span", { className: "inj-alert-ico", "aria-hidden": "true" }, "!"),
+						e("div", { className: "inj-alert-body" },
+							e("div", { className: "inj-alert-title" }, a.title),
+							e("div", { className: "inj-alert-detail" }, a.detail)),
+						e("div", { className: "inj-alert-actions" },
+							(a.retry ? e("button", { type: "button", className: "inj-btn is-small", title: "重新向后台获取当前配置与状态", onClick: a.retry }, "重试") : null),
+							(a.dismiss ? e("button", { type: "button", className: "inj-btn is-small is-ghost", title: "关闭这条提示", onClick: a.dismiss }, "关闭") : null)));
+				}));
+			}
+
+			function loadingCard() {
+				return e("div", { className: "inj-loading" },
+					e("span", { className: "inj-loading-spinner", "aria-hidden": "true" }),
+					e("div", null,
+						e("div", { className: "inj-loading-title" }, "正在读取当前配置和最近折叠…"),
+						e("div", { className: "inj-card-desc", style: { margin: 0 } }, statusErr ? "状态接口暂时无法连接，请点击上方“重试”。" : "如果停留过久，请检查后台状态或刷新页面。")));
+			}
+
+			function sessionCard() {
+				var head = e("div", { className: "inj-card-hd" },
+					e("div", null,
+						e("div", { className: "inj-eyebrow" }, "CURRENT SESSION"),
+						e("div", { className: "inj-card-title" }, "当前会话")),
+					e("span", { className: "inj-pill" + (curIn ? " is-ok" : ""), title: curIn ? "当前会话在自动折叠名单中" : "当前会话不在自动折叠名单中；可以点击下面的“加入并折叠”" },
+						e("span", { className: "inj-pill-dot", "aria-hidden": "true" }), curIn ? "参与折叠" : "不折叠"));
+				if (!cur) return e("section", { className: "inj-card" }, head, e("div", { className: "inj-empty" }, "未选择会话"));
+				return e("section", { className: "inj-card inj-session-card" },
+					head,
+					e("div", { className: "inj-session-info" },
+						e("div", { className: "inj-session-avatar", "aria-hidden": "true" }, (String(curTitle || "S").trim().slice(0, 1) || "S").toUpperCase()),
+						e("div", { className: "inj-session-meta" },
+							e("div", { className: "inj-session-name", title: curTitle + "（" + cur + "）" }, curTitle),
+							e("div", { className: "inj-session-sub", title: cur }, e("code", null, shortId(cur)), curWs ? " · " + curWs : ""))),
+					e("div", { className: "inj-mode-grid", role: "group", "aria-label": "当前会话是否自动折叠" },
+						e("button", { type: "button", disabled: busy, "aria-pressed": !curIn, className: "inj-mode-btn" + (!curIn ? " is-active" : ""), title: "把这个会话移出自动折叠名单；已有记录不会删除。", onClick: function () { setSessionMode(cur, "none"); } },
+							e("span", null, "不折叠"), e("small", null, "移出名单")),
+						e("button", { type: "button", disabled: busy, "aria-pressed": curIn, className: "inj-mode-btn" + (curIn ? " is-active" : ""), title: "加入自动折叠名单。加入后，下一次跨轮折叠才会开始处理这个会话。", onClick: function () { setSessionMode(cur, "off"); } },
+							e("span", null, "自动折叠"), e("small", null, curIn ? "已在名单内" : "加入名单"))),
+					e("div", { className: "inj-facts" },
+						e("span", { title: "折叠后允许的转录体积上限。超过这个预算时，才会启动受控改写和旧轮自动整理。" }, "转录预算 ", e("b", null, budgetTotal > 0 ? injNum(budgetTotal) + " B" : "未设置")),
+						e("span", { title: "最近这么多轮对话会被保护，不会成为旧轮自动整理的对象。" }, "保护最近 ", e("b", null, keepRounds + " 轮"))));
+			}
+
+			function featuresCard() {
+				var cfgInput = Number(tgCfg.maxInputUtf8Bytes);
+				if (!isFinite(cfgInput) || cfgInput <= 0) cfgInput = 262144;
+				var cfgSave = Number(tgCfg.minNetSavingBytes);
+				if (!isFinite(cfgSave) || cfgSave < 0) cfgSave = 128;
+				var tgRep = tgDiag.report || null;
+				var tgCall = tgRep && tgRep.call && typeof tgRep.call === "object" ? tgRep.call : null;
+				var tgPrompt = tgRep && tgRep.prompt && typeof tgRep.prompt === "object" ? tgRep.prompt : null;
+				var tgSkipRows = tgDiag.skipped.map(function (s, i) {
+					return e("div", { key: i, className: "inj-tg-skiprow", title: s.code ? ("记录代码：" + s.code + "。这是系统内部的排查标识，中文原因见左侧。") : undefined },
+						e("span", { className: "inj-tg-skipround", title: "对话轮次" }, "R" + (s.round != null ? s.round : "?")),
+						e("span", { className: "inj-tg-skiptext" }, s.label + (s.bytes != null && s.max != null ? "（需要 " + injNum(s.bytes) + " B，上限 " + injNum(s.max) + " B）" : "")));
+				});
+				var tgSkipEl = tgDiag.skipped.length
+					? e("details", { className: "inj-more inj-tg-skips" },
+						e("summary", { title: "展开查看每个旧轮被跳过的具体原因" }, "各轮没有参与整理的原因（" + tgDiag.skipped.length + "）"),
+						e("div", { className: "inj-tg-skiplist" }, tgSkipRows))
+					: null;
+				var tgMetricsEl = tgDiag.metrics.length
+					? e("div", { className: "inj-tg-metrics" }, tgDiag.metrics.map(function (m, i) { return e("span", { key: i, title: "本次整理的运行信息；tokens 是模型处理文本的计量单位，不是文件字节数。" }, m); }))
+					: null;
+				var tgPanel = e("div", { className: "inj-tg-panel is-" + tgDiag.tone, title: "最近一次折叠时，旧轮自动整理在本会话的结果。" + (tgDiag.code ? "记录代码：" + tgDiag.code + "（系统内部标识，用于反馈排查）。" : "") },
+					e("div", { className: "inj-tg-top" },
+						e("span", { className: "inj-tg-dot", "aria-hidden": "true" }),
+						e("span", { className: "inj-tg-title" }, tgDiag.label)),
+					e("div", { className: "inj-tg-detail" }, tgDiag.detail),
+					tgMetricsEl,
+					tgSkipEl);
+				var tgTechLines = [];
+				tgTechLines.push("记录标识：" + (tgDiag.code || "无") + "（系统内部代码，排查时使用）。");
+				if (tgRep && tgRep.g) tgTechLines.push("摘要编号 " + tgRep.g + " · 轮次 " + (tgRep.round != null ? tgRep.round : "—") + " · 成员 " + (tgRep.memberCount != null ? tgRep.memberCount : "—"));
+				if (tgPrompt && Number.isFinite(Number(tgPrompt.inputUtf8Bytes))) tgTechLines.push("发送给模型的输入大小 " + injNum(tgPrompt.inputUtf8Bytes) + " B · 输入哈希 " + String(tgPrompt.sha256 || "—"));
+				if (tgCall && tgCall.attempted) tgTechLines.push("模型调用：" + ((tgCall.route && tgCall.route.provider) || "?") + " / " + ((tgCall.route && tgCall.route.model) || "?") + " · 尝试 " + String(tgCall.attempts != null ? tgCall.attempts : "1") + " 次 · " + (tgCall.wallMs != null ? injNum(tgCall.wallMs) + " 毫秒" : "耗时 —") + (tgCall.finish && tgCall.finish.kind ? " · 结束状态 " + String(tgCall.finish.kind) + (tgCall.finish.code ? " / " + String(tgCall.finish.code) : "") : "") + (tgCall.error ? " · 错误代码 " + String(tgCall.error) : "") + (tgCall.usage && Number.isFinite(Number(tgCall.usage.totalTokens)) ? " · tokens " + injNum(tgCall.usage.totalTokens) : ""));
+				var tgTechEl = e("details", { className: "inj-tech-details" },
+					e("summary", { title: "展开查看术语对照与排查信息" }, "技术细节与术语"),
+					e("div", { className: "inj-tech-body" },
+						tgTechLines.map(function (t, i) { return e("div", { key: i }, t); }),
+						e("div", null, "Tgroup Phase 1：结果记录写作 [Tgroup]（模型生成的工具组摘要），单条结构化工具记录写作 [T]。原始工具记录（raw）保持只读、不修改；skeleton / feed 是发送与校验用的骨架和输入。"),
+						e("div", null, "仅当骨架与输入哈希一致、摘要通过长度与字符校验、净节省大于等于 " + injNum(cfgSave) + " B 时才会替换；否则整轮回退 baseline（保持折叠前的原样）。"),
+						e("div", null, "当前自动整理名单覆盖 " + (Array.isArray(tgCfg.allowSessions) ? tgCfg.allowSessions.length : 0) + " 个会话；开启或修改参与折叠的会话时，该名单会自动同步。")));
+				var tfFeature = e("div", { className: "inj-feature" + (tfOn ? " is-on" : "") },
+					e("div", { className: "inj-feature-ico is-blue", "aria-hidden": "true", title: "工具结果结构化整理" },
+						e("svg", { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none" },
+							e("rect", { x: 2, y: 2.5, width: 12, height: 3, rx: 1.2, fill: "currentColor", opacity: .9 }),
+							e("rect", { x: 2, y: 6.8, width: 9, height: 2.4, rx: 1, fill: "currentColor", opacity: .58 }),
+							e("rect", { x: 2, y: 10.6, width: 10.5, height: 2.4, rx: 1, fill: "currentColor", opacity: .38 }))),
+					e("div", { className: "inj-feature-main" },
+						e("div", { className: "inj-feature-head" },
+							e("span", { className: "inj-feature-name", title: "把工具输出改写成结构化短行，并保留可展开查看的关键值；纯规则处理，不调用模型。" }, "工具结果整理"),
+							e("span", { className: "inj-soft-tag", title: "由固定规则完成，不需要调用模型，因此不会产生模型费用。" }, "不调用模型")),
+						e("p", { className: "inj-feature-desc" }, "把较长的工具输出改写成紧凑的结构化短行，并保留关键值；点开仍可查看全文。"),
+						e("div", { className: "inj-feature-state" }, tfOn ? "已开启 · 新的工具结果会使用结构化记录" : "已关闭 · 使用简单工具记录")),
+					e("button", { type: "button", role: "switch", "aria-checked": !!tfOn, "aria-label": "工具结果结构化整理（实验）", title: tfOn ? "点击关闭工具结果整理" : "点击开启工具结果整理；只影响之后新生成的工具记录", disabled: busy, className: "inj-switch" + (tfOn ? " is-on" : ""), onClick: function () { if (!busy) setToolfold(!tfOn); } },
+						e("span", { className: "inj-switch-thumb", "aria-hidden": "true" })));
+				var tgFeature = e("div", { className: "inj-feature" + (tgOn ? " is-on" : "") },
+					e("div", { className: "inj-feature-ico is-violet", "aria-hidden": "true", title: "旧轮工具组整理（Tgroup）" },
+						e("svg", { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none" },
+							e("rect", { x: 2, y: 2, width: 9.5, height: 9.5, rx: 2.4, fill: "currentColor", opacity: .34 }),
+							e("rect", { x: 5, y: 5, width: 9, height: 9, rx: 2.4, fill: "currentColor", opacity: .9 }),
+							e("path", { d: "M7.4 9.5h4.2M7.4 11.4h2.6", stroke: "var(--ci-card)", strokeWidth: 1.2, strokeLinecap: "round" }))),
+					e("div", { className: "inj-feature-main" },
+						e("div", { className: "inj-feature-head" },
+							e("span", { className: "inj-feature-name", title: "Tgroup Phase 1：把较早一轮里的多条工具记录合并成一条模型摘要。旧轮 = 已结束且不在最近保护轮次里的对话轮次；工具组 = 同一轮里的工具调用与输出。" }, "旧轮工具组整理"),
+							e("span", { className: "inj-soft-tag", title: "实验功能：默认关闭；开启后也只会在常规折叠仍超出预算时尝试。" }, "实验")),
+						e("p", { className: "inj-feature-desc" }, "常规折叠后仍超出预算时，把较早一轮的工具记录合并成一条模型摘要。每轮折叠最多尝试一次；校验不通过或节省不足就整轮保持原样。"),
+						e("div", { className: "inj-feature-state" }, tgOn ? "已开启 · 每轮折叠最多一次模型调用" : "已关闭 · 不会调用模型")),
+					e("button", { type: "button", role: "switch", "aria-checked": !!tgOn, "aria-label": "旧轮工具组整理 Tgroup（实验）", title: tgOn ? "点击关闭旧轮工具组整理" : "点击开启旧轮工具组整理；只影响之后的新折叠", disabled: busy, className: "inj-switch" + (tgOn ? " is-on" : ""), onClick: function () { if (!busy) setTgroup(!tgOn); } },
+						e("span", { className: "inj-switch-thumb", "aria-hidden": "true" })));
+				var helpList = e("ul", { className: "inj-help-list" },
+					e("li", null, "“旧轮”指已经结束、且不在最近保护轮数里的对话轮次；“工具组”指同一轮里的工具调用和输出。"),
+					e("li", null, "只有当常规折叠后仍超出预算时才触发。每轮折叠最多发起一次会话模型请求，不重试、不切换模型；模型不会看到工具定义，也不会执行操作。"),
+					e("li", null, "如果这一轮内容超过输入上限（当前 " + injNum(cfgInput) + " B），或节省不足 " + injNum(cfgSave) + " B，或模型返回内容未通过校验、超时，整轮会保持原样，不会改写一半。"),
+					e("li", null, "原始记录不会丢：依然保存在本机，可用展开工具的单个序号、多序号或工具组编号分页取回。模型生成的摘要只是辅助整理结果，可能不精确，精确内容以原文为准。"),
+					e("li", null, "缺少可核对原始记录的旧轮、包含无法追溯来源工具行的轮次，以及子代理会话会被跳过；目前只在主会话中可能生效。"));
+				var helpEl = e("details", { className: "inj-more" },
+					e("summary", { title: "展开查看旧轮自动整理的工作方式与限制" }, "什么时候会工作？有哪些限制？"),
+					helpList,
+					tgTechEl);
+				return e("section", { className: "inj-card inj-features-card" },
+					e("div", { className: "inj-card-hd" },
+						e("div", null,
+							e("div", { className: "inj-eyebrow" }, "ENHANCEMENTS"),
+							e("div", { className: "inj-card-title", title: "这些是实验性的整理选项，默认关闭；只影响之后的新折叠，不重写已经保存的记录。" }, "折叠增强")),
+						e("span", { className: "inj-soft-tag", title: "实验功能：默认关闭，行为可能继续调整；启用后也不会改动已经存在的记录。" }, "实验")),
+					e("p", { className: "inj-card-desc" }, "开关保存后立即生效，不需要重启；只影响参与折叠的会话之后产生的新记录。"),
+					tfFeature,
+					e("div", { className: "inj-feature-divider" }),
+					tgFeature,
+					tgPanel,
+					helpEl);
+			}
+			function diagCard() {
+				var hasDanger = issues.some(function (it) { return it.tone === "danger"; });
+				var count = issues.length;
+				return e("section", { className: "inj-card inj-diag-card" },
+					e("div", { className: "inj-card-hd" },
+						e("div", null,
+							e("div", { className: "inj-eyebrow" }, "DIAGNOSTICS"),
+							e("div", { className: "inj-card-title", title: "这里集中显示界面操作失败、状态刷新失败，以及后台折叠保存下来的异常与自动整理未采纳的原因。" }, "运行诊断")),
+						e("span", { className: "inj-pill " + (count ? (hasDanger ? "is-danger" : "is-warn") : "is-ok"), title: count ? "需要留意的提示数量；正常跳过不会影响已有内容。" : "最近没有需要处理的异常。" },
+							e("span", { className: "inj-pill-dot", "aria-hidden": "true" }), count ? count + " 条提示" : "一切正常")),
+					(count
+						? e("div", { className: "inj-issues" }, issues.map(function (it, i) {
+							return e("div", { key: it.key || i, className: "inj-issue is-" + it.tone, title: (it.old ? "发生时间早于最近一次成功折叠，可能已经恢复。" : "") + (it.code ? (it.old ? " " : "") + "记录代码：" + it.code + "（系统内部标识，用于排查）。" : "") || undefined },
+								e("span", { className: "inj-issue-dot", "aria-hidden": "true" }),
+								e("div", { className: "inj-issue-body" },
+									e("div", { className: "inj-issue-top" },
+										e("span", { className: "inj-issue-title" }, it.title),
+										(it.old ? e("span", { className: "inj-soft-tag", title: "早于最近一次成功折叠，可能已经自动恢复" }, "较早") : null),
+										(it.time ? e("span", { className: "inj-issue-time" }, it.time) : null)),
+									e("div", { className: "inj-issue-detail" }, it.detail),
+									((it.source || it.code) ? e("div", { className: "inj-issue-meta", title: (it.sourceRaw ? "来源标识：" + it.sourceRaw : "") + (it.code ? ((it.sourceRaw ? " · " : "") + "记录代码：" + it.code) : "") || undefined },
+										(it.source ? e("span", { title: "问题的来源" }, it.source) : null)) : null)));
+						}))
+						: e("div", { className: "inj-ok-row" },
+							e("span", { className: "inj-ok-ico", "aria-hidden": "true" }, "✓"),
+							e("span", null, "最近折叠、后台任务和旧轮自动整理都没有报错。"))),
+					e("div", { className: "inj-diag-foot" },
+						e("span", { title: "最近一次成功折叠的记录时间与插件版本" }, "最近折叠 " + (lfWhen || "—") + (lfVer ? " · " + lfVer : "")),
+						e("span", { title: statusErr ? "状态接口刷新失败，请查看上方提示并重试" : "状态每 0.5 秒自动刷新一次" }, statusErr ? "状态同步异常" : "状态自动刷新中")));
+			}
+
+			function wlCard() {
+				var allNames = Object.keys(wss).sort();
+				var q = String(wsQuery || "").trim().toLowerCase();
+				var totalPicked = 0, totalAll = 0;
+				allNames.forEach(function (w) {
+					(wss[w] || []).forEach(function (s) {
+						if (s && !s.archived) { totalAll += 1; if (sel[s.id]) totalPicked += 1; }
+					});
+				});
+				function matches(s) {
+					return (String(s.title || "") + " " + s.id + " " + String(s.workspace || "")).toLowerCase().indexOf(q) >= 0;
+				}
+				var shownNames = allNames.filter(function (w) {
+					if (!q) return true;
+					if (String(w || "").toLowerCase().indexOf(q) >= 0) return true;
+					return (wss[w] || []).some(function (s) { return s && !s.archived && matches(s); });
+				});
+				var blocks = [];
+				shownNames.forEach(function (w) {
+					var all = (wss[w] || []).filter(function (s) { return s && !s.archived; });
+					if (!all.length) return;
+					var wMatch = String(w || "").toLowerCase().indexOf(q) >= 0;
+					var list = !q || wMatch ? all : all.filter(matches);
+					if (!list.length) return;
+					var picked = all.filter(function (s) { return !!sel[s.id]; }).length;
+					var open = !!openWs[w] || (!!q && list.length > 0);
+					blocks.push(e("div", { key: w, className: "inj-ws" + (open ? " is-open" : "") },
+						e("button", { type: "button", className: "inj-ws-hd", "aria-expanded": !!open, title: open ? "点击收起该工作区的会话" : "点击展开该工作区的会话", onClick: function () { toggleGroup(w); } },
+							e("span", { className: "inj-ws-caret", "aria-hidden": "true" }, "▸"),
+							e("span", { className: "inj-ws-name" }, w || "(未分组)"),
+							e("span", { className: "inj-ws-count", title: "该工作区已加入名单的会话数 / 可加入的会话总数" }, e("b", null, picked), "/" + all.length)),
+						(open ? e("div", { className: "inj-ws-body" }, list.map(function (s) { return chip(s); })) : null)));
+				});
+				return e("section", { className: "inj-card inj-wl-card" },
+					e("div", { className: "inj-card-hd" },
+						e("div", null,
+							e("div", { className: "inj-eyebrow" }, "WHITELIST"),
+							e("div", { className: "inj-card-title", title: "白名单：允许自动折叠的会话名单。只有名单中的会话才会自动折叠；归档的会话不会列出。" }, "参与折叠的会话")),
+						e("span", { className: "inj-pill is-info", title: "已加入名单的会话数 / 可加入的会话总数" }, totalPicked + " / " + totalAll)),
+					e("p", { className: "inj-card-desc" }, "只有名单里的会话会自动折叠。左键切换；右键可导出日志或复制会话 ID。"),
+					e("div", { className: "inj-search" },
+						e("svg", { className: "inj-search-ico", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+							e("circle", { cx: 7, cy: 7, r: 4.5, stroke: "currentColor", strokeWidth: 1.5 }),
+							e("path", { d: "M10.5 10.5 14 14", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" })),
+						e("input", { className: "inj-search-input", type: "search", placeholder: "搜索工作区或会话…", value: wsQuery, "aria-label": "筛选工作区或会话", title: "输入名称、工作区或会话 ID 片段来筛选", onChange: function (ev) { setWsQuery((ev && ev.target && ev.target.value) || ""); } }),
+						(wsQuery ? e("button", { type: "button", className: "inj-search-clear", "aria-label": "清空搜索", title: "清空搜索内容", onClick: function () { setWsQuery(""); } }, "×") : null)),
+					(blocks.length
+						? e("div", { className: "inj-ws-list" }, blocks)
+						: e("div", { className: "inj-empty" }, q ? "没有匹配的会话或工作区。" : "暂无可选会话。")),
+					e("div", { className: "inj-wl-foot" }, "名单变化会立即保存；把会话移出名单不会删除已有转录，也不会撤销已经生成的摘要。"));
+			}
+
+			function foldCard() {
+				var lfIn = Number(lf && (lf.incrementalRawBytes != null ? lf.incrementalRawBytes : lf.shadowedBytes));
+				var lfOut = Number(lf && (lf.appendedBytes != null ? lf.appendedBytes : lf.transcriptBytes));
+				var lfRatio = Number(lf && (lf.foldRatio != null ? lf.foldRatio : lf.shrink));
+				var lfCum = Number(lf && lf.cumRatio);
+				var lfSaved = Number(lf && lf.transcriptBudget && lf.transcriptBudget.savedBytes);
+				if (!isFinite(lfSaved)) lfSaved = Number(lf && lf.budgetSavedBytes);
+				var fStarted = Number(fin && fin.startedAt);
+				var fSec = isFinite(fStarted) ? Math.max(0, Math.round((Date.now() - fStarted) / 1000)) : null;
+				return e("section", { className: "inj-card inj-fold-card" },
+					e("div", { className: "inj-card-hd" },
+						e("div", null,
+							e("div", { className: "inj-eyebrow" }, "LATEST FOLD"),
+							e("div", { className: "inj-card-title", title: "当前会话最近一次成功保存的折叠结果。新的折叠完成后会自动更新。" }, "最近一次折叠")),
+						e("div", { className: "inj-card-hd-r" },
+							(lfWhen ? e("span", { className: "inj-soft-tag", title: "记录时间与插件版本" }, lfWhen + (lfVer ? " · " + lfVer : "")) : null),
+							(lfStale ? e("span", { className: "inj-pill is-warn", title: "距离上次成功折叠已超过 6 小时，之后可能还没有新的折叠" }, "较早") : null),
+							e("button", { type: "button", className: "inj-btn is-small is-ghost", title: "立即重新读取当前状态", onClick: function () { status(); }, disabled: busy }, "刷新"))),
+					(finOn ? e("div", { className: "inj-inflight", title: "后台折叠正在运行；下一轮发送前会优先等待它完成。" },
+						e("span", { className: "inj-pulse-dot", "aria-hidden": "true" }),
+						e("span", { className: "inj-inflight-title" }, "正在整理上一轮的转录…"),
+						e("span", { className: "inj-inflight-sub" }, trigLabel(fin && fin.trigger) + (fSec != null ? " · 已用 " + fSec + " 秒" : ""))) : null),
+					((!finOn && finDoneAt && (Date.now() - finDoneAt) < FIN_DONE_MS) ? e("div", { className: "inj-done" }, "✓ 刚刚完成一次折叠") : null),
+					(!lf
+						? e("div", { className: "inj-empty" }, finOn ? "正在后台处理这一轮，完成后这里会自动出现结果。" : "尚无折叠记录（把当前会话加入自动折叠名单，跨轮对话后出现）")
+						: [
+							(data.lastFoldPerSession === false ? e("div", { key: "gf", className: "inj-soft-warn" }, "这里显示的是全机最近一次折叠记录；当前会话尚无自己的折叠记录，可能不是最新结果。") : null),
+							e("div", { key: "kpis", className: "inj-kpis" },
+								e("div", { className: "inj-kpi", title: "这一折对应第几轮对话，以及触发时的步骤编号。" },
+									e("span", { className: "inj-kpi-lab" }, "对话轮次"),
+									e("b", { className: "inj-kpi-val" }, lf.round != null ? String(lf.round) : "—"),
+									e("span", { className: "inj-kpi-sub" }, lf.step != null ? "步骤 " + lf.step : "步骤 —")),
+								e("div", { className: "inj-kpi", title: "本次整理前后的估算体积：左侧是纳入整理的原始内容，右侧是写回的精简转录；百分比是折叠后占比。" },
+									e("span", { className: "inj-kpi-lab" }, "本次改写"),
+									e("b", { className: "inj-kpi-val" }, (Number.isFinite(lfIn) ? injNum(lfIn) : "—"), e("i", null, " B")),
+									e("span", { className: "inj-kpi-sub" }, "→ " + (Number.isFinite(lfOut) ? injNum(lfOut) : "—") + " B" + (Number.isFinite(lfRatio) ? " · " + Math.round(lfRatio * 100) + "%" : ""))),
+								e("div", { className: "inj-kpi", title: "从第一轮累计至今：转录体积相对原始输入的占比。数值越小，累计省下的重复内容越多。" },
+									e("span", { className: "inj-kpi-lab" }, "累计占比"),
+									e("b", { className: "inj-kpi-val" }, Number.isFinite(lfCum) ? Math.round(lfCum * 100) + "%" : "—"),
+									e("span", { className: "inj-kpi-sub" }, "累计转录 ÷ 原始输入")),
+								e("div", { className: "inj-kpi", title: "最近一次折叠相对整理前减少的转录体积；包含规则折叠与旧轮摘要带来的节省。" },
+									e("span", { className: "inj-kpi-lab" }, "预算节省"),
+									e("b", { className: "inj-kpi-val" }, Number.isFinite(lfSaved) ? injNum(lfSaved) : "—", e("i", null, Number.isFinite(lfSaved) ? " B" : "")),
+									e("span", { className: "inj-kpi-sub" }, "相对折叠前"))),
+							e("div", { key: "meta", className: "inj-fold-meta" },
+								e("span", { title: "这次折叠是由哪种时机触发的" }, "触发 ", e("b", null, trigLabel(lf.trigger))),
+								e("span", { title: "当前只做不需要模型的工具转录折叠" }, "方式 ", e("b", null, lf.mode === "off" ? "工具转录折叠" : (lf.mode || "工具转录折叠")))),
+							e("details", { key: "tech", className: "inj-tech-details" },
+								e("summary", { title: "展开查看排查用的记录字段" }, "技术细节"),
+								e("div", { className: "inj-tech-body" },
+									e("div", null, "记录时间 " + (lfWhen || "—") + (lfVer ? " · 版本 " + lfVer : "") + " · 内容指纹 " + String(lf.transcriptHash || "—") + " · 一致性 " + (lf.monotonic === true ? "通过" : String(lf.monotonic || "未记录")) + " · 触发代码 " + String(lf.trigger || "—") + " · 模式 " + String(lf.mode || "—") + " · 步骤 " + String(lf.step != null ? lf.step : "—")))),
+							(lf.afterNodes && lf.afterNodes.length ? (function () {
+								var fs = frameSummary(lf.afterNodes);
+								var summary = "折叠后的请求内容：共 " + fs.n + " 个部分 / " + fmtB(fs.total) + "（展开查看明细）";
+								return e("details", { key: "n", className: "ci-sub ci-frames" },
+									e("summary", { title: "展开查看折叠后真正发给模型的消息节点构成（按角色与来源分组，估算字节）。" }, summary),
+									e("div", { className: "inj-frame-body ci-frame-body" },
+										e("div", { className: "inj-frame-hint" }, "按消息角色与来源分组（技术明细）："),
+										e("div", { className: "inj-frame-grid" }, fs.groups.map(function (g) { return e("div", { key: "g:" + g.k, className: "inj-frame-row" }, e("span", null, g.k), e("b", null, g.n + " × " + fmtB(g.b))); })),
+										e("div", { className: "inj-frame-list ci-frame-list" }, fs.text)));
+							})() : null),
+							e("div", { key: "tlh", className: "inj-tl-head" },
+								e("div", { className: "inj-section-label" }, "折叠后转录", e("span", { className: "inj-soft-tag", title: "这份转录里可展开查看的对话轮次数" }, rounds.length + " 轮")),
+								(rounds.length > 3 ? e("button", { type: "button", className: "inj-btn is-small is-ghost", title: allRounds ? "只显示最近三轮，避免占用过多空间" : "显示全部轮次，可逐条展开查看", onClick: function () { setAllRounds(!allRounds); } }, allRounds ? "只看最近 3 轮" : "显示全部 " + rounds.length + " 轮") : null)),
+							e("div", { key: "tl" }, timeline(shown))
+						].filter(Boolean)));
+			}
+
+			function ivrCard() {
+				var ivr = data && data.ivr;
+				var rs = ivr && Array.isArray(ivr.rounds) ? ivr.rounds : [];
+				return e("section", { className: "inj-card inj-ivr-card" },
+					e("div", { className: "inj-card-hd" },
+						e("div", null,
+							e("div", { className: "inj-eyebrow" }, "COMPRESSION"),
+							e("div", { className: "inj-card-title", title: "压缩收益 = 送进折叠流程的内容体积 ÷ 折叠后写回的转录体积。比值越高，说明压掉的冗余越多。" }, "压缩收益")),
+						(rs.length ? e("span", { className: "inj-soft-tag", title: "累计输入体积 ÷ 累计输出体积" }, "累计比值 " + (ivr.cumRatio != null ? ivr.cumRatio : "—")) : null)),
+					(rs.length ? [
+						e("div", { key: "k", className: "inj-ivr-kpis" },
+							e("div", { className: "inj-ivr-kpi", title: "历次折叠送进流程的内容总体积（字节）" }, e("span", null, "累计输入"), e("b", null, injNum(ivr.cumIn) + " B")),
+							e("div", { className: "inj-ivr-kpi", title: "历次折叠写回的转录总体积（字节）" }, e("span", null, "累计输出"), e("b", null, injNum(ivr.cumOut) + " B")),
+							e("div", { className: "inj-ivr-kpi", title: "累计输入 ÷ 累计输出；大于 1 表示经过整理后体积变小" }, e("span", null, "累计比值"), e("b", null, String(ivr.cumRatio != null ? ivr.cumRatio : "—"))),
+							e("div", { className: "inj-ivr-kpi", title: "已记录的折叠轮次数" }, e("span", null, "记录轮数"), e("b", null, String(rs.length)))),
+						e("div", { key: "c", className: "inj-chart-wrap" }, e(IvrChart, { rounds: rs })),
+						e("details", { key: "d", className: "inj-more" },
+							e("summary", { title: "展开查看每一轮的输入、输出与比值" }, "逐轮明细（" + rs.length + " 轮）"),
+							e("div", { className: "inj-ivr-list" }, rs.map(function (r, i) {
+								return e("div", { key: i, className: "inj-ivr-row" },
+									e("span", { className: "inj-ivr-rn" }, "第 " + (i + 1) + " 轮"),
+									e("span", null, "输入 ", e("b", null, injNum(r.inBytes) + " B")),
+									e("span", null, "输出 ", e("b", null, injNum(r.outBytes) + " B")),
+									e("span", { className: "inj-ivr-ratio" }, "比值 ", e("b", null, String(r.ratio))));
+							})))
+					] : e("div", { key: "e", className: "inj-empty" }, "还没有压缩收益记录。完成第一次折叠后，这里会显示每轮输入与输出的对比。")),
+					e("p", { className: "inj-footnote-text" }, "比值 = 输入 ÷ 输出，数值越高表示整理掉的冗余越多。图中蓝线是每一轮，绿线是累计，虚线标出比值 1 的位置。"));
+			}
+
+			function ctxMenuEl() {
+				if (!ctxMenu) return null;
+				var winW = (typeof window !== "undefined" && window.innerWidth) || 1200;
+				var winH = (typeof window !== "undefined" && window.innerHeight) || 800;
+				return e("div", {
+					className: "ci-ctx inj-ctx",
+					style: { left: Math.max(6, Math.min(ctxMenu.x, winW - 200)), top: Math.max(6, Math.min(ctxMenu.y, winH - 110)) },
+					onClick: function (ev) { ev.stopPropagation(); },
+					onContextMenu: function (ev) { ev.preventDefault(); ev.stopPropagation(); },
+				},
+					e("div", { className: "ci-ctx-hd", title: ctxMenu.sid }, ctxMenu.title),
+					e("button", { type: "button", disabled: !ctxMenu.hasLog, title: ctxMenu.hasLog ? "下载这个会话的日志文件" : "这个会话还没有日志文件", onClick: function () { lgExport(ctxMenu.sid); setCtxMenu(null); } }, "导出日志"),
+					(!ctxMenu.hasLog ? e("div", { className: "ci-ctx-hd", style: { borderBottom: 0, marginBottom: 0, paddingTop: 0 } }, "这个会话还没有日志文件") : null),
+					e("button", { type: "button", title: "复制完整会话 ID", onClick: function () { lgCopy(ctxMenu.sid); setCtxMenu(null); } }, "复制会话 ID"));
 			}
 
 			return e(ErrorBoundary, null,
-				e("div", { className: "ci-root" },
-					e("div", { className: "ci-hd " + (lfOn ? "ci-on" : ""), style: { marginBottom: 8 } },
-						e("div", { className: "ci-badge " + (lfOn ? "ci-on" : "ci-off") }),
-						e("div", { style: { flex: 1, minWidth: 0 } },
-							e("div", { className: "ci-title" }, "CONTEXTinjector"),
-							e("div", { className: "ci-sub" }, lfOn ? "注入中 · 白名单会话在跨轮后折叠为转录" : "默认关闭 · 勾选会话后才生效")),
-						e("div", { className: "ci-toggle", onClick: function () { save({ enabled: !on, sessions: Object.keys(sel).filter(function (k) { return sel[k]; }) }); } },
-							e("span", { className: "ci-switch" }), e("span", { style: { fontSize: 12 } }, on ? "开" : "关"))),
-					(err ? e("div", { className: "ci-err", role: "alert", "aria-live": "assertive" }, "⚠ " + err) : null),
-					e("div", { className: "ci-cols" },
-						e("div", { className: "ci-main" },
-							e("div", { className: "ci-sec" },
-								e("div", { className: "ci-sech" }, "\u538B\u7F29\u5668\u6A21\u578B"),
-								e("div", { className: "ci-sub", style: { marginBottom: 6 } }, "single/double \u6863\u538B\u7F29 AI \u6B63\u6587\u65F6\u7528\u7684\u6A21\u578B\uFF1B\u9ED8\u8BA4\u8DDF\u968F\u4F1A\u8BDD\u5F53\u524D\u6A21\u578B\uFF08\u65E0\u9700\u914D\u7F6E\uFF09"),
-								(mdlErr ? e("div", { className: "ci-err" }, "\u26A0 " + mdlErr) : null),
-								(mdl && mdl.llmAvailable === false ? e("div", { className: "ci-err" }, "DSH \u672A\u63D0\u4F9B llm \u670D\u52A1\uFF1Asingle/double \u6863\u5C06\u81EA\u52A8\u56DE\u9000\u65E0\u635F") : null),
-								(lf && lf.condenseErr && !(lf.condenseErrResolved === true || (lf.condenseErrResolved === undefined && lf.aFolded > 0 && !((lf.fallbackReasons && lf.fallbackReasons.llmErr) || 0)))
-									? e("div", { className: "ci-err" }, lfLabel + "压缩调用错误：" + (lf.condenseErrKind ? "[" + lf.condenseErrKind + "] " : "") + lf.condenseErr + (lfStale ? " · 此后未再折叠，以上为历史记录" : ""))
-									: null),
-								e("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } },
-									e("select", { className: "ci-sel", value: selP, onChange: onProviderChange, title: "\u538B\u7F29\u5668\u7528 provider\uFF1B\u300C\u8DDF\u968F\u4F1A\u8BDD\u6A21\u578B\u300D = \u7528\u8BE5\u4F1A\u8BDD\u5F53\u524D\u6A21\u578B\uFF08\u6E05\u9664\u8986\u76D6\uFF09" },
-										e("option", { value: "" }, "\u8DDF\u968F\u4F1A\u8BDD\u6A21\u578B"),
-										((mdl && mdl.providers) || []).map(function (p) { return e("option", { key: p.id, value: p.id }, (p.name || p.id)); })),
-									e("select", { className: "ci-sel", value: selM, disabled: !selP, onChange: onModelChange, title: "\u9009\u5B9A\u5373\u4FDD\u5B58\u4E3A\u8BE5\u4F1A\u8BDD\u538B\u7F29\u5668\u6A21\u578B\uFF08\u4E0E provider \u6210\u5BF9\uFF09" },
-										e("option", { value: "" }, selP ? "\u9009\u62E9\u6A21\u578B\u2026" : "\u2014"),
-										((mdl && mdl.models) || []).map(function (m) { return e("option", { key: m.id, value: m.id }, (m.name || m.id)); }))),
-								e("div", { className: "ci-sub", style: { marginTop: 6 } },
-									(lf && lf.condenseRoute
-										? (lfLabel + " \u5B9E\u9645\u4F7F\u7528\uFF1A" + lf.condenseRoute.provider + " / " + lf.condenseRoute.model + " (" + lf.condenseRoute.via + ")" + (lf.aCount && lf.aFolded < lf.aCount ? "　·　本折 " + lf.aFolded + "/" + lf.aCount + " 段成文，其余保留原文" : "") + (lf.condenseErr ? "　·　调用曾出错，已恢复" : "") + (selP && selM && (selP !== lf.condenseRoute.provider || selM !== lf.condenseRoute.model) ? "\u3000\u00B7\u3000\u5F53\u524D\u8BBE\u7F6E\uFF1A" + selP + " / " + selM + "\uFF08\u4E0B\u4E00\u6B21\u6298\u53E0\u751F\u6548\uFF09" : ""))
-										: "\u5F53\u524D\uFF1A" + ((mdl && mdl.current && mdl.current.provider) ? mdl.current.provider + " / " + mdl.current.model : "\u8DDF\u968F\u4F1A\u8BDD\u6A21\u578B")))),
-							e("div", { className: "ci-sec" },
-								e("div", { className: "ci-sech" }, "\u538B\u7F29\u53C2\u6570\uFF08maxtokens / \u6700\u5C0F\u957F\u5EA6\uFF09"),
-								e("div", { className: "ci-sub", style: { marginBottom: 6 } }, "single/double \u6863\u6BCF\u6B21\u538B\u7F29\u7684 token \u4E0A\u9650\uFF1B\u7559\u7A7A = \u5185\u7F6E\u9ED8\u8BA4(700)\uFF0C\u8DDF\u968F\u6A21\u578B\u7A97\u53E3\u5F85\u63A5"),
-								e("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } },
-									e("input", { className: "ci-sel", style: { width: 120 }, type: "number", min: 64, step: 64, placeholder: curMT != null ? String(curMT) : "\u9ED8\u8BA4700", value: mtInp, onChange: function (ev) { setMtInp((ev && ev.target && ev.target.value) || ""); } }),
-									e("button", { className: "ci-btn", disabled: busy, onClick: function () { var v = Number(mtInp); saveMaxTokens(Number.isFinite(v) && v >= 64 ? Math.floor(v) : null); } }, "\u4FDD\u5B58"),
-									e("button", { className: "ci-btn", disabled: busy, onClick: function () { setMtInp(""); saveMaxTokens(null); } }, "\u6062\u590D\u9ED8\u8BA4"),
-									e("span", { className: "ci-sub" }, curMT != null ? "\u5F53\u524D " + curMT : "\u9ED8\u8BA4 700"),
-									e("span", { className: "ci-sub", style: { marginLeft: 10 } }, "\u538B\u7F29\u6700\u5C0F\u957F\u5EA6"),
-									e("input", { className: "ci-sel", style: { width: 110 }, type: "number", min: 0, step: 1, placeholder: curMB != null ? String(curMB) : "\u9ED8\u8BA4240", title: "0 = \u4E0D\u8BBE\u95E8\u69DB\uFF08\u6BCF\u6761 [A] \u90FD\u538B\u7F29\uFF0C\u538B\u7F29\u8C03\u7528\u6B21\u6570\u660E\u663E\u589E\u52A0\uFF09", value: mbInp, onChange: function (ev) { setMbInp((ev && ev.target && ev.target.value) || ""); } }),
-									e("button", { className: "ci-btn", disabled: busy, onClick: function () { var t = String(mbInp).trim(); var v = Number(t); saveMinBytes(t !== "" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null); } }, "\u4FDD\u5B58"),
-									e("button", { className: "ci-btn", disabled: busy, onClick: function () { setMbInp(""); saveMinBytes(null); } }, "\u6062\u590D\u9ED8\u8BA4"),
-									e("span", { className: "ci-sub" }, curMB != null ? "\u5F53\u524D " + curMB : "\u9ED8\u8BA4 240")),
-								e("div", { className: "ci-sub", style: { marginTop: 6 } }, "\u538B\u7F29\u6700\u5C0F\u957F\u5EA6\uFF1A[A] \u6B63\u6587\u77ED\u4E8E\u6B64\u957F\u5EA6\u4E0D\u538B\u7F29\uFF1B0 = \u4E0D\u8BBE\u95E8\u69DB\uFF08\u6BCF\u6761 [A] \u90FD\u538B\u7F29\uFF0C\u538B\u7F29\u8C03\u7528\u6B21\u6570\u660E\u663E\u589E\u52A0\uFF09\uFF1B\u7559\u7A7A/\u6E05\u9664 = \u5185\u7F6E\u9ED8\u8BA4 240")),
-							e("div", { className: "ci-sec" },
-								e("div", { className: "ci-sech" }, "\u538B\u7F29\u63D0\u793A\u8BCD"),
-								e("div", { className: "ci-sub", style: { marginBottom: 6 } }, "single\uff1a\u5355\u6B21\u538B\u7F29\u6A21\u5F0F\uff1bkeys\uff1a\u989D\u5916\u8FDB\u884C\u5173\u952E\u503C\u63D0\u53D6\u6A21\u5F0F\uff1b\u7559\u7A7A = \u5185\u7F6E\u9ED8\u8BA4"),
-								e("div", { className: "ci-sub", style: { margin: "6px 0 2px" } }, "single \u63D0\u793A\u8BCD\uff08\u5355\u6B21\u538B\u7F29\uff09\uff1A"),
-								e("textarea", { rows: 3, style: { width: "100%", boxSizing: "border-box", fontFamily: "inherit", fontSize: 11, color: "inherit", background: "rgba(127,127,150,.06)", border: "1px solid var(--dsw-alias-border-l2,rgba(127,127,150,.3))", borderRadius: 7, padding: "4px 6px" }, placeholder: curPrompts && curPrompts.single ? "\u5DF2\u81EA\u5B9A\u4E49" : "\u5185\u7F6E\u9ED8\u8BA4\uFF08\u7A7A=\u6E05\u9664\u56DE\u5F52\u9ED8\u8BA4\uFF09", value: prompts.single, onChange: function (ev) { setPrompts({ single: (ev && ev.target && ev.target.value) || "", keys: prompts.keys }); } }),
-								e("div", { className: "ci-sub", style: { margin: "6px 0 2px" } }, "keys \u63D0\u793A\u8BCD\uff08\u5173\u952E\u503C\u63D0\u53D6\uff09\uff1A"),
-								e("textarea", { rows: 3, style: { width: "100%", boxSizing: "border-box", fontFamily: "inherit", fontSize: 11, color: "inherit", background: "rgba(127,127,150,.06)", border: "1px solid var(--dsw-alias-border-l2,rgba(127,127,150,.3))", borderRadius: 7, padding: "4px 6px" }, placeholder: curPrompts && curPrompts.keys ? "\u5DF2\u81EA\u5B9A\u4E49" : "\u5185\u7F6E\u9ED8\u8BA4\uFF08\u7A7A=\u6E05\u9664\u56DE\u5F52\u9ED8\u8BA4\uFF09", value: prompts.keys, onChange: function (ev) { setPrompts({ single: prompts.single, keys: (ev && ev.target && ev.target.value) || "" }); } }),
-								e("div", { style: { display: "flex", gap: 6, marginTop: 6 } },
-									e("button", { className: "ci-btn", disabled: busy, onClick: function () { savePrompts({ single: prompts.single.trim() || null, keys: prompts.keys.trim() || null }); } }, "\u5E94\u7528"),
-									e("button", { className: "ci-btn", disabled: busy, onClick: function () { setPrompts({ single: "", keys: "" }); savePrompts(null); } }, "\u56DE\u5F52\u9ED8\u8BA4"))),
-								e("div", { style: { marginTop: 8 } },
-									e("button", { className: "ci-btn", onClick: function () { setShowDefPrompts(!showDefPrompts); } }, showDefPrompts ? "\u6536\u8D77\u9ED8\u8BA4\u63D0\u793A\u8BCD" : "\u67E5\u770B\u9ED8\u8BA4\u63D0\u793A\u8BCD")),
-								(showDefPrompts ? [
-									e("div", { key: "ds", className: "ci-sub", style: { margin: "6px 0 2px" } }, "\u9ED8\u8BA4 single\uFF1A"),
-									e("div", { key: "dsv", style: { maxHeight: 90, overflowY: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "inherit", fontSize: 11, color: "var(--dsw-alias-label-secondary,rgba(180,180,195,.8))", background: "rgba(127,127,150,.05)", border: "1px solid var(--dsw-alias-border-l2,rgba(127,127,150,.2))", borderRadius: 7, padding: "4px 6px" } }, (defaultPrompts && defaultPrompts.single) || "(\u65E0)"),
-									e("div", { key: "dk", className: "ci-sub", style: { margin: "6px 0 2px" } }, "\u9ED8\u8BA4 keys\uFF1A"),
-									e("div", { key: "dkv", style: { maxHeight: 90, overflowY: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "inherit", fontSize: 11, color: "var(--dsw-alias-label-secondary,rgba(180,180,195,.8))", background: "rgba(127,127,150,.05)", border: "1px solid var(--dsw-alias-border-l2,rgba(127,127,150,.2))", borderRadius: 7, padding: "4px 6px" } }, (defaultPrompts && defaultPrompts.keys) || "(\u65E0)")
-								] : null),
-							e("div", { className: "ci-sec" },
-								e("div", { className: "ci-sech" }, "\u538B\u7F29\u5668IO\u6BD4"),
-								(data && data.ivr && data.ivr.rounds && data.ivr.rounds.length ? [
-									e("div", { key: "iv", className: "ci-metrics" },
-										e("span", null, "\u7D2F\u8BA1\u8F93\u5165 ", e("b", null, (data.ivr.cumIn ?? 0) + "B")),
-										e("span", null, "\u7D2F\u8BA1\u8F93\u51FA ", e("b", null, (data.ivr.cumOut ?? 0) + "B")),
-										e("span", null, "\u6BD4\u503C ", e("b", null, data.ivr.cumRatio ?? "?")),
-										e("span", null, "\u5171 ", e("b", null, data.ivr.rounds.length), " \u8F6E")),
-									e(IvrChart, { key: "ch", rounds: data.ivr.rounds }),
-									e("div", { key: "ivr", style: { maxHeight: 90, overflowY: "auto", fontSize: 11, fontFamily: "var(--ds-font-family-code,ui-monospace,Consolas,monospace)" } },
-										data.ivr.rounds.map(function (r, i) { return e("div", { key: i }, "\u7B2C" + (i + 1) + "\u8F6E\uFF1A\u8F93\u5165 " + r.inBytes + "B \u2192 \u8F93\u51FA " + r.outBytes + "B\uFF0C\u6BD4\u503C " + r.ratio); }))
-								] : e("div", { className: "ci-sub" }, "\u8FD9\u4E2A\u4F1A\u8BDD\u8FD8\u6CA1\u6298\u53E0\u8FC7")),
-								e("div", { className: "ci-sub", style: { marginTop: 6 } }, "\u6BD4\u503C = \u8F93\u5165 \u00F7 \u8F93\u51FA\u3002\u503C\u8D8A\u5927\u5219\u538B\u7F29\u6389\u7684\u91CF\u8D8A\u5927\uFF0C\u4FDD\u5B88\u53CD\u6620\u8F93\u5165\u7ECF\u6D4E\u6027\u3002\u84DD\u7EBF\uFF1D\u6BCF\u8F6E\uFF0C\u7EFF\u7EBF\uFF1D\u7D2F\u8BA1\uFF1B\u865A\u7EBF\uFF1D\u6BD4\u503C 1 \u53C2\u8003\u7EBF\u3002")),
-							e("div", { className: "ci-sec" },
-								e("div", { className: "ci-sech" }, "最近一次折叠",
-									// 上次折叠的触发点标签：用户靠它判断"本轮结束即折"（turn-end）到底有没有跑过
-									(lf && lf.trigger ? e("span", { className: "ci-sub", title: "这次折叠由哪个触发点产生：turn-end = 本轮 AI 输出结束后台折；pre-step = 旧版的下一轮请求前折（已移除）" }, "触发：" + trigLabel(lf.trigger)) : null),
-									e("button", { className: "ci-btn", style: { marginLeft: "auto" }, onClick: status }, "刷新")),
-								// 在飞 → 醒目显示「上一轮输出压缩中…」；刚结束 → 极简「已完成」；平时什么都不显示
-								(finOn ? inflightLine(fin) : (finDoneAt && (Date.now() - finDoneAt) < FIN_DONE_MS ? e("div", { className: "ci-sub", style: { marginBottom: 6, color: "rgba(52,199,89,.9)" } }, "已完成") : null)),
-								(lf ? [
-									e("div", { key: "m", className: "ci-metrics" },
-										e("span", null, "round ", e("b", null, lf.round ?? "?"), " · step ", e("b", null, lf.step ?? "?")),
-										e("span", null, "本折 ", e("b", null, (lf.incrementalRawBytes ?? lf.shadowedBytes ?? "?") + " → " + (lf.appendedBytes ?? lf.transcriptBytes ?? "?") + " B"), " (", e("b", null, Math.round((lf.foldRatio ?? lf.shrink ?? 1) * 100) + "%"), ")"),
-										e("span", null, "累计 ", e("b", null, lf.cumRatio == null ? "?" : Math.round(lf.cumRatio * 100) + "%")),
-										e("span", null, "gate ", e("b", null, lf.gate || "?")),
-										e("span", null, "档 ", e("b", null, lf.mode || "off")),
-										e("span", null, "hash ", e("b", null, String(lf.transcriptHash || "").slice(0, 8))),
-										e("span", null, "monotonic ", e("b", null, lf.monotonic === true ? "✓" : lf.monotonic || "?"))),
-									(lf.afterNodes && lf.afterNodes.length ? (function () {
-										var fs = frameSummary(lf.afterNodes);
-										var summary = "\u8BF7\u6C42\u7ED3\u6784\uFF1A" + fs.n + " \u8282\u70B9 / " + fmtB(fs.total) + " \u00B7 " + fs.top.map(function (g) { return g.k + "\u00D7" + g.n + " " + fmtB(g.b); }).join(" \u00B7 ") + (fs.groups.length > fs.top.length ? " \u2026" : "");
-										return e("details", { key: "n", className: "ci-sub ci-frames" },
-											e("summary", { title: summary }, summary),
-											e("div", { className: "ci-frame-body" },
-												fs.groups.map(function (g) { return e("div", { key: "g:" + g.k, className: "g" }, e("span", null, g.k), e("b", null, g.n + " \u00D7 " + fmtB(g.b))); }),
-												e("div", { className: "ci-frame-list" }, fs.text)));
-									})() : e("div", { key: "n", className: "ci-sub" }, "\u8BF7\u6C42\u7ED3\u6784\uFF1A\u2014")),
-									e("hr", { key: "r", className: "ci-hr" }),
-									timeline(shown),
-									(rounds.length > 3 ? e("div", { key: "ra", className: "ci-actions" }, e("button", { className: "ci-btn", onClick: function () { setAllRounds(!allRounds); } }, allRounds ? "仅显示最近 3 轮" : "显示全部 " + rounds.length + " 轮")) : null)
-								// 在飞且还没折过：上面的「压缩中…」已是唯一可说的内容，不再并排一句"尚无折叠发生"（自相矛盾）
-								] : (finOn ? null : e("div", { className: "ci-sub" }, "尚无折叠发生（把当前会话加入白名单，跨轮对话后出现）"))))),
-						e("div", { className: "ci-rail" },
-							(cur ? e("div", { className: "ci-sec" },
-								e("div", { className: "ci-sech" }, "当前会话",
-									e("span", { className: "ci-badge " + (sel[cur] ? "ci-on" : "ci-off"), style: { marginLeft: 6 }, title: sel[cur] ? "已入白名单（将折叠）" : "未入白名单（不折叠）" }),
-									// 导出本会话 LOG 的显式入口（右键菜单不好找；无转录时置灰并说明）【取自 RCS-0.1.0 返回包】
-									e("button", { className: "ci-btn", style: { marginLeft: "auto", padding: "2px 9px" }, disabled: !lgHasLog(cur),
-										title: lgHasLog(cur) ? "下载本会话的 LOGcompiler 转录文件" : "本会话还没有转录文件（尚未记录到任何一轮）",
-										onClick: function () { lgExport(cur); } }, "导出 LOG")),
-								e("div", { className: "ci-sub", style: { margin: "0 0 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, cur),
-								e("div", { className: "ci-sech", style: { marginBottom: 6 } }, "本会话压缩档"),
-								e("div", { className: "cim-chips", style: { marginBottom: 4 } }, MODE_OPTS.map(function (o) {
-									var active = (curOwn(cur) || "none") === o[0];
-									return e("button", { key: o[0], className: "cim-chip" + (active ? " cim-on" : ""), disabled: busy,
-										title: o[0] === "none" ? "本会话不折叠" : o[0] === "off" ? "对每轮对话做工具转录折叠（保留原始信息）" : o[0] === "single" ? "对每轮AI输出进行语义压缩" : "单次压缩基础上进行关键值保真提取",
-										onClick: function () { pickMode(cur, o[0]); } }, o[1]);
-								})),
-								e("hr", { className: "ci-hr" }),
-								e("div", { className: "ci-toggle ci-lg" + (tfOn ? " ci-lgon" : ""), style: { marginTop: 2 }, title: "实验（A档，默认关）：工具结果折叠为结构化 [T]（P0–P3）+ 值保真链 [V]", onClick: function () { setToolfold(!tfOn); } },
-									e("span", { className: "ci-switch" }), e("span", { style: { fontSize: 12 } }, "工具结果结构化折叠（实验）")),
-								e("div", { className: "ci-sub", style: { marginTop: 2 } }, tfOn ? "开启：read/edit/grep/bash/ask_user 等折叠为结构化行 + [V] 值保真链" : "默认关（保现行为）。开启后对工具结果生成 P 级/指纹/err 结构化行。"),
-								(sel[cur] && !curOwn(cur) ? e("div", { className: "ci-sub", style: { marginTop: 4 } }, "白名单内但未选档→不折叠；选任一档即启用") : null)) : null),
-							e("div", { className: "ci-sec" },
-								e("div", { className: "ci-sech" }, "会话白名单 · 按工作区（已归档不列出）"),
-								(wsNames.length ? wsNames.map(function (w) {
-									var list = (wss[w] || []).filter(function (s) { return !s.archived; });
-									if (!list.length) return null;
-									var open = !!openWs[w];
-									var picked = list.filter(function (s) { return sel[s.id]; }).length;
-									return e("div", { key: w, className: "ci-grp" + (open ? " ci-open" : "") },
-										e("div", { className: "ci-grphd", role: "button", tabIndex: 0, "aria-expanded": !!open, onClick: function () { toggleGroup(w); }, onKeyDown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleGroup(w); } } },
-											e("span", { className: "ci-caret" }, "▶"),
-											e("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w || "(未分组)"),
-											e("span", { className: "ci-sub" }, picked + "/" + list.length)),
-										(open ? e("div", { className: "ci-chips" }, list.map(function (s) { return chip(s); })) : null));
-								}) : e("div", { className: "ci-sub" }, "暂无会话"))),
-							logSec())
-					)
-				)
-			);
-		}
-		// ===== composer dock：首条发送前的「本会话压缩模式」选择器 =====
-		// 注册于 conversation.input.dock —— 该槽位在空白会话（首轮发送前）同样渲染，故首轮之前即可选档。
-		// 规则（修：切回已选会话不再复现；点"关"也消失）：
-		//   - 会话在 sessionModes 里已选档（off/single/double）→ 隐藏（有注入 tab 可改）。
-		//   - 会话已被本机"决策过"（本地 dismissed 记忆，含选"关"）→ 隐藏，跨会话切入不重现。
-		//   - 否则（新会话未决策）→ 显示；点任一档（含"关"）即写档并把 sid 记为已决策。
-		// 本地记忆用 localStorage keyed by 归一 sid；换 sid（新会话）自然重新出现。
-		var MODE_OPTS = [["none", "关"], ["off", "工具折叠"], ["single", "单压缩"], ["double", "双压缩"]];
-		function DockMemo() { return "contextinjector.dock.dismissed"; }
-		function dockMemoRead() { try { return JSON.parse(localStorage.getItem(DockMemo()) || "{}") || {} } catch (e) { return {} } }
-		function dockMemoAdd(sid) { try { var m = dockMemoRead(); m[normSidStr(sid)] = 1; localStorage.setItem(DockMemo(), JSON.stringify(m)) } catch (e) {} }
-		function normSidStr(s) { return String(s || "").replace(/^session-/i, ""); }
-		function ModeDock(props) {
-			var sid = (props && props.sessionId) || null;
-			var _c = useState(null), ctrl = _c[0], setCtrl = _c[1];
-			var _b = useState(false), busy = _b[0], setBusy = _b[1];
-			var _hid = useState(false), hidden = _hid[0], setHidden = _hid[1];
-			function pull() {
-				return fetch("/api/context-inject/status", { headers: { "Content-Type": "application/json" } })
-					.then(function (r) { return r.json(); })
-					.then(function (s) { setCtrl(s && s.control ? s.control : null); })
-					.catch(function () {});
-			}
-			useEffect(function () {
-				setHidden(false); // 会话切换后重置本态（是否已选仍由 ctrl 决定）
-				pull();
-				var iv = setInterval(pull, 6000);
-				return function () { clearInterval(iv); };
-			}, [sid]);
-			function pick(mode) {
-				if (!sid) return;
-				setBusy(true);
-				fetch("/api/context-inject/session", {
-					method: "POST", headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ sessionId: sid, mode: mode }),
-				}).then(function (r) { return r.json(); }).then(function (resp) {
-					if (!resp || resp.ok !== true) throw new Error(JSON.stringify(resp));
-					dockMemoAdd(sid); // 无论选何档（含"关"）都记为已决策 → 隐藏
-					setHidden(true);
-					return pull();
-				}).catch(function () {}).finally(function () { setBusy(false); });
-			}
-			if (!sid) return null;
-			var n = normSidStr(sid);
-			var sm = ctrl && ctrl.sessionModes;
-			var own = null;
-			if (sm && typeof sm === "object") { Object.keys(sm).forEach(function (k) { if (own === null && normSidStr(k) === n) own = sm[k]; }); }
-			// 已选档 / 已本地决策 / 本实例已点过 → 隐藏
-			if (own !== null || hidden || dockMemoRead()[n]) return null;
-			var inList = ((ctrl && ctrl.sessions) || []).some(function (x) { return normSidStr(x) === n; });
-			return e("div", { className: "cim-dock" },
-				e("span", { className: "cim-lb", title: "本会话的上下文压缩模式；随时可改，在跨轮折叠时生效" }, "压缩"),
-				e("div", { className: "cim-chips" }, MODE_OPTS.map(function (o) {
-					return e("button", {
-						key: o[0], className: "cim-chip", disabled: busy,
-						title: o[0] === "none" ? "本会话不折叠" : o[0] === "off" ? "工具转录折叠" : o[0] === "single" ? "语义压缩" : "语义压缩 + 值保真（保真最高）",
-						onClick: function () { pick(o[0]); },
-					}, o[1]);
-				})),
-				(inList && !own ? e("span", { className: "cim-hint", title: "白名单内但未选档 → 不折叠；选择任一档即启用" }, "未选档·不折叠") : null));
+				e("div", { className: "ci-root inj-root" },
+					headerEl(),
+					alertsEl(),
+					(!data
+						? loadingCard()
+						: e("div", { className: "inj-layout" },
+							e("div", { className: "inj-main" },
+								e(ContextVizSection, { key: "cv", viz: data.contextViz, budgetBytes: data.control && data.control.transcriptBudgetBytes }),
+								foldCard(),
+								ivrCard()),
+							e("div", { className: "inj-rail" },
+								sessionCard(),
+								diagCard(),
+								featuresCard(),
+								wlCard(),
+								logSec()))),
+					ctxMenuEl()));
 		}
 		// ===== 【会话页·在飞折叠】「压缩中」小标的参数形态兼容层（v2.4）=====
 		// 背景（用户反复报「会话页从来没有『压缩中』小标」）：小标只由 /status.foldInflight 驱动，
@@ -1281,14 +2178,13 @@ window.__ModuleLoader__.load({
 		//     ⇒ x/y 各自缩放，容器不是 600 宽时文字被横向拉伸。现改为**实测容器像素**当 viewBox
 		//     （1 用户单位 = 1 px，且不再用 preserveAspectRatio），文字等比、笔画不变形。
 		function ivrChart(rounds, W, H, svgRef) {
-			var pad = 6, top = 10, bot = 18;
+			var pad = 8, top = 12, bot = 20;
 			W = Math.max(240, Math.round(W || 600));
 			H = Math.max(80, Math.round(H || 110));
 			if (!rounds || !rounds.length) return null;
 			var n = rounds.length;
-			var xs = function (i) { return pad + (n === 1 ? W / 2 : (i / (n - 1)) * (W - 2 * pad)); };
-			// 纵轴用"每轮比值"，自适应量程（比值可能 <1 也可能 >1）
-			var vals = rounds.map(function (r) { return r.ratio; });
+			var xs = function (i) { return pad + (n === 1 ? (W - pad - 26) / 2 : (i / (n - 1)) * (W - pad - 26 - pad)); };
+			var vals = rounds.map(function (r) { return Number(r.ratio) || 0; });
 			var vmax = Math.max.apply(null, vals.concat([1.2]));
 			var vmin = Math.min.apply(null, vals.concat([0.8]));
 			var span = Math.max(0.2, vmax - vmin);
@@ -1296,26 +2192,23 @@ window.__ModuleLoader__.load({
 			var grid = [vmin, (vmin + vmax) / 2, vmax].map(function (g, i) {
 				var yy = yR(g).toFixed(1);
 				return e("g", { key: "g" + i },
-					e("line", { x1: pad, y1: yy, x2: W - 24, y2: yy, stroke: "rgba(127,127,150,.14)", "stroke-width": 1 }),
-					e("text", { x: W - 20, y: Number(yy) + 3, fontSize: 9, fill: "rgba(180,180,195,.6)", textAnchor: "start" }, g.toFixed(2)));
+					e("line", { className: "inj-chart-grid", x1: pad, y1: yy, x2: W - 30, y2: yy }),
+					e("text", { className: "inj-chart-axis", x: W - 26, y: Number(yy) + 3, textAnchor: "start" }, g.toFixed(2)));
 			});
-			// 参考线：比值 1（输入＝输出 ⇒ 没有冗余可压）。量程恒含 [0.8, 1.2]，所以它一定落在图内。
 			var refY = yR(1).toFixed(1);
-			// 窄面板只写 "1"，避免长标签压住左侧数据点
-			var refLabel = W >= 360 ? "\u6BD4\u503C 1\uFF08\u65E0\u5197\u4F59\u53EF\u538B\uFF09" : "1";
+			var refLabel = W >= 360 ? "比值 1（无冗余可压）" : "1";
 			var ref1 = e("g", { key: "ref1" },
-				e("line", { x1: pad, y1: refY, x2: W - 24, y2: refY, stroke: "rgba(200,200,215,.45)", "stroke-width": 1, "stroke-dasharray": "4 3" }),
-				e("text", { x: pad + 2, y: Number(refY) - 4, fontSize: 9, fill: "rgba(200,200,215,.8)", textAnchor: "start" }, refLabel));
-			var lineR = rounds.map(function (r, i) { return (i ? "L" : "M") + xs(i).toFixed(1) + " " + yR(r.ratio).toFixed(1); }).join(" ");
-			var lineC = rounds.map(function (r, i) { return (i ? "L" : "M") + xs(i).toFixed(1) + " " + yR(r.cumRatio).toFixed(1); }).join(" ");
-			var dots = rounds.map(function (r, i) { return e("circle", { key: i, cx: xs(i), cy: yR(r.ratio), r: r.stageAnchor ? 3 : 1.8, fill: r.stageAnchor ? "#ffd479" : "#6ea8ff" }); });
-			var xl0 = e("text", { key: "x0", x: pad, y: H - 3, fontSize: 9, fill: "rgba(180,180,195,.6)", textAnchor: "start" }, "r" + rounds[0].n);
-			var xl1 = e("text", { key: "x1", x: W - 24, y: H - 3, fontSize: 9, fill: "rgba(180,180,195,.6)", textAnchor: "end" }, "r" + rounds[n - 1].n);
-			// viewBox = 实测像素（无 preserveAspectRatio ⇒ 默认 meet，因比例一致即 1:1）
+				e("line", { className: "inj-chart-refline", x1: pad, y1: refY, x2: W - 30, y2: refY }),
+				e("text", { className: "inj-chart-reflabel", x: pad + 2, y: Number(refY) - 5, textAnchor: "start" }, refLabel));
+			var lineR = rounds.map(function (r, i) { return (i ? "L" : "M") + xs(i).toFixed(1) + " " + yR(Number(r.ratio) || 0).toFixed(1); }).join(" ");
+			var lineC = rounds.map(function (r, i) { return (i ? "L" : "M") + xs(i).toFixed(1) + " " + yR(Number(r.cumRatio) || 0).toFixed(1); }).join(" ");
+			var dots = rounds.map(function (r, i) { return e("circle", { key: i, className: "inj-chart-dot" + (r && r.stageAnchor ? " is-anchor" : ""), cx: xs(i), cy: yR(Number(r.ratio) || 0), r: r && r.stageAnchor ? 3.2 : 2 }); });
+			var xl0 = e("text", { key: "x0", className: "inj-chart-axis", x: pad, y: H - 4, textAnchor: "start" }, "r" + rounds[0].n);
+			var xl1 = e("text", { key: "x1", className: "inj-chart-axis", x: W - 30, y: H - 4, textAnchor: "end" }, "r" + rounds[n - 1].n);
 			return e("svg", { className: "ci-chart", ref: svgRef, viewBox: "0 0 " + W + " " + H },
 				grid, ref1,
-				e("path", { d: lineC, fill: "none", stroke: "rgba(120,200,120,.6)", "stroke-width": 1.5 }),
-				e("path", { d: lineR, fill: "none", stroke: "#6ea8ff", "stroke-width": 1.5 }),
+				e("path", { className: "inj-chart-line-cum", d: lineC }),
+				e("path", { className: "inj-chart-line-ratio", d: lineR }),
 				dots, xl0, xl1);
 		}
 		// 图表宿主：用 ResizeObserver 实测容器像素尺寸喂给 viewBox（避免非等比缩放把字拉扁）
@@ -1337,6 +2230,218 @@ window.__ModuleLoader__.load({
 				return function () { ro.disconnect(); };
 			}, []);
 			return ivrChart(props.rounds, wh.w, wh.h, ref);
+		}
+		// ===== 上下文构成与趋势可视化（注入面板）=====
+		// 数据由 host /status.contextViz 提供：full 行分类 + afterNodes 系统提示/头部、按轮次累计、fold-index 历史与预算状态。
+		// 客户端只做展示与状态切换；缺失字段/旧版宿主安全降级，不重新解析大转录。
+		var CV_FOLD_SERIES = [
+			{ key: "transcript", label: "transcript 转录", cls: "transcript" },
+			{ key: "live", label: "live 实占", cls: "live" },
+			{ key: "raw", label: "raw 原始输入", cls: "raw" },
+			{ key: "saved", label: "saved 预算节省", cls: "saved" }
+		];
+		function cvInt(n) {
+			var v = Number(n);
+			if (!isFinite(v)) return "—";
+			return Math.round(v).toLocaleString("en-US");
+		}
+		function cvB(n) {
+			var v = Number(n);
+			return (n === null || n === undefined || !isFinite(v)) ? "—" : cvInt(v) + " B";
+		}
+		function cvPct(n) {
+			var v = Number(n);
+			return (isFinite(v) ? v : 0).toFixed(1) + "%";
+		}
+		function cvStatusClass(st) {
+			var s = String(st || "");
+			if (s === "met" || s === "safe-partial" || s === "blocked-over-budget" || s === "disabled") return s;
+			return "unknown";
+		}
+		function cvMark(status) {
+			if (status === "met") return "●";
+			if (status === "safe-partial") return "◐";
+			if (status === "blocked-over-budget") return "■";
+			if (status === "disabled") return "○";
+			return "·";
+		}
+		function cvTime(ts) {
+			var t = Number(ts);
+			if (!isFinite(t) || t <= 0) return "";
+			var d = new Date(t), p = function (n) { return (n < 10 ? "0" : "") + n; };
+			return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+		}
+
+		function cvRoundTrend(viz) {
+			var rounds = Array.isArray(viz && viz.rounds) ? viz.rounds : [];
+			if (!rounds.length) return e("div", { className: "ci-sub ci-vempty", style: { marginTop: 8 } }, "尚无按轮次的转录数据");
+			var max = 1;
+			rounds.forEach(function (r) { max = Math.max(max, Number(r && r.cumulativeBytes) || 0); });
+			var step = Math.max(1, Math.ceil(rounds.length / 18));
+			var catNames = { user: "你发送的内容", assistant: "助手与推理", tools: "工具结果与工具组摘要", injected: "目录 / 通知 / 回传", other: "轮次标记与其他" };
+			return e("div", { className: "ci-vtrend" },
+				e("div", { className: "ci-vtmeta", title: "每根柱表示截至该轮结束时，整份转录里各类内容的累计体积（按字符数估算）。" }, "截至每一轮的累计体积（单位：字节）。每根柱按内容类别堆叠，横轴是对话轮次；鼠标悬浮可看该轮数值。"),
+				e("div", { className: "ci-vroundplot", role: "img", "aria-label": "按对话轮次的累计转录构成。" + rounds.map(function (r) { return "第" + r.round + "轮 " + (Number(r.cumulativeBytes) || 0) + " 字节"; }).join("；") },
+					rounds.map(function (r, idx) {
+						var cum = r && r.cumulative && typeof r.cumulative === "object" ? r.cumulative : (r && r.categories) || {};
+						var keys = ["user", "assistant", "tools", "injected", "other"];
+						var segs = keys.map(function (k) {
+							var bytes = Number(cum[k]) || 0;
+							if (bytes <= 0) return null;
+							return e("span", { key: k, className: "ci-vseg ci-cat-" + k, style: { height: (bytes / max * 100) + "%" }, title: (catNames[k] || k) + " 累计 " + cvInt(bytes) + " B（截至第 " + (r && r.round) + " 轮）" });
+						}).filter(Boolean);
+						var showLab = rounds.length <= 18 || idx % step === 0 || idx === rounds.length - 1;
+						var roundLabel = r && r.round !== null && r.round !== undefined ? String(r.round) : "—";
+						var tip = "第 " + roundLabel + " 轮 · 累计 " + cvInt(r && r.cumulativeBytes) + " B · 本轮新增 " + cvInt(r && r.bytes) + " B";
+						return e("div", { key: "r" + idx, className: "ci-vcol", title: tip },
+							e("div", { className: "ci-vstack" }, segs),
+							e("div", { className: "ci-vxl" }, showLab ? roundLabel : ""));
+					})
+				));
+		}
+
+		function cvFoldTrend(viz) {
+			var rows = Array.isArray(viz && viz.foldHistory) ? viz.foldHistory : [];
+			var techEmpty = e("details", { className: "inj-tech-details" },
+				e("summary", { title: "展开查看排查用的原始字段" }, "技术细节"),
+				e("div", { className: "inj-tech-body" }, e("div", null, "暂无 fold-index 折叠历史（尚无成功提交，或旧会话没有 fold-index）")));
+			if (!rows.length) return e("div", { className: "ci-vtrend" }, e("div", { className: "inj-empty" }, "暂无历史折叠记录。完成一次折叠后，这里会显示体积变化。"), techEmpty);
+			var max = 1, budgetLine = null;
+			rows.forEach(function (r) {
+				["transcriptBytes", "liveBytes", "rawBytes", "savedBytes"].forEach(function (k) { var v = Number(r && r[k]); if (isFinite(v) && v > max) max = v; });
+				if (r && r.budgetBytes !== null && r.budgetBytes !== undefined && isFinite(Number(r.budgetBytes))) budgetLine = Number(r.budgetBytes);
+			});
+			if (budgetLine !== null && budgetLine > max) max = budgetLine;
+			var visibleSeries = [
+				{ key: "transcript", label: "折叠后转录", cls: "transcript" },
+				{ key: "live", label: "上下文实际占用", cls: "live" },
+				{ key: "raw", label: "原始输入", cls: "raw" },
+				{ key: "saved", label: "预算节省", cls: "saved" }
+			];
+			var techLine = "fold-index 共 " + rows.length + " 折（每折）：transcript 转录 / live 实占 / raw 原始输入 / saved 预算节省";
+			var techMarks = "状态标记：" + cvMark("met") + " met  " + cvMark("safe-partial") + " safe-partial  " + cvMark("blocked-over-budget") + " blocked  " + cvMark("disabled") + " disabled  " + cvMark(null) + " 未记录";
+			return e("div", { className: "ci-vtrend" },
+				e("div", { className: "ci-vtmeta", title: "每次成功折叠在这里留下一条记录；底部符号表示该次预算结果。" }, "按每次折叠查看 · 共 " + rows.length + " 次记录" + (budgetLine !== null ? "。橙色虚线是预算上限；底部标记是该次折叠的预算结果。" : "。历史记录没有保存预算上限。")),
+				e("div", { className: "ci-vplotcore", role: "img", "aria-label": "按折叠记录的上下文体积变化。" + rows.map(function (r) { return "第" + r.i + "次折叠，折叠后转录 " + (r.transcriptBytes == null ? "未知" : r.transcriptBytes) + " 字节，预算结果 " + (r.budgetStatus ? injBudgetStatusLabel(r.budgetStatus) : "未记录"); }).join("；") },
+					(budgetLine !== null ? e("div", { className: "ci-vbudline", style: { bottom: (budgetLine / max * 100) + "%" } }, e("span", null, "预算 " + fmtB(budgetLine))) : null),
+					e("div", { className: "ci-vfcols" },
+						rows.map(function (r, idx) {
+							var defs = [["transcript", r.transcriptBytes], ["live", r.liveBytes], ["raw", r.rawBytes], ["saved", r.savedBytes]];
+							var names = { transcript: "折叠后转录", live: "上下文实际占用", raw: "原始输入", saved: "预算节省" };
+							var bars = defs.map(function (d) {
+								var v = d[1];
+								if (v === null || v === undefined || !isFinite(Number(v)) || Number(v) <= 0) return null;
+								return e("span", { key: d[0], className: "ci-vfbar ci-vfb-" + d[0], style: { height: (Number(v) / max * 100) + "%" }, title: names[d[0]] + " " + cvB(v) });
+							}).filter(Boolean);
+							var st = r.budgetStatus || null;
+							var cls = st ? cvStatusClass(st) : "none";
+							var when = cvTime(r.t);
+							var tip = "第 " + r.i + " 次折叠" + (when ? " · " + when : "") + " · 折叠后转录 " + cvB(r.transcriptBytes) + " · 实际占用 " + cvB(r.liveBytes) + " · 原始输入 " + cvB(r.rawBytes) + " · 预算节省 " + cvB(r.savedBytes) + " · 预算状态 " + (st || "未记录") + (st ? "（" + injBudgetStatusLabel(st) + "）" : "") + (r.budgetBytes != null ? " · 预算上限 " + cvB(r.budgetBytes) : "");
+							return e("div", { key: "f" + idx, className: "ci-vfgroup", title: tip },
+								e("div", { className: "ci-vfbars" }, bars),
+								e("div", { className: "ci-vmarkrow" }, e("span", { className: "ci-vmark-" + cls, title: "第 " + r.i + " 次折叠的预算结果：" + (st ? injBudgetStatusLabel(st) : "未记录") }, cvMark(st))));
+						})
+					)),
+				e("div", { className: "ci-vseries" },
+					visibleSeries.map(function (s) { return e("span", { key: s.key, className: "ci-vfs" }, e("span", { className: "ci-vfsw ci-vfb-" + s.cls }), s.label); })),
+				e("details", { className: "inj-tech-details" },
+					e("summary", { title: "展开查看排查用的原始字段与状态代码" }, "技术细节"),
+					e("div", { className: "inj-tech-body" },
+						e("div", null, techLine),
+						e("div", null, techMarks))));
+		}
+
+		function ContextVizSection(props) {
+			var _vm = useState((props && props.initialMode) === "folds" ? "folds" : "rounds"), mode = _vm[0], setMode = _vm[1];
+			var viz = props && props.viz;
+			var head = e("div", { className: "inj-card-hd" },
+				e("div", null,
+					e("div", { className: "inj-eyebrow" }, "CONTEXT MAP"),
+					e("div", { className: "inj-card-title" }, "上下文构成")),
+				e("div", { className: "inj-card-hd-r" },
+					e("span", { className: "inj-soft-tag", title: "数据来自最近一次成功完成的折叠；下一次折叠前不会变化。" }, "上次折叠后")));
+			if (!viz || typeof viz !== "object") return e("div", { className: "inj-card ci-viz inj-viz-card" }, head, e("div", { className: "inj-empty" }, "尚无上下文构成数据（尚无折叠，或旧记录缺少完整转录全文）"));
+			var comp = viz.composition;
+			if (!viz.available || !comp) {
+				var why = viz.reason === "missing-full" ? "旧记录缺少完整转录 full（旧版本未保存完整转录）" : (viz.reason === "invalid-last-fold" ? "最近一次折叠记录无法解析" : "本会话尚无折叠记录");
+				return e("div", { className: "inj-card ci-viz inj-viz-card" }, head, e("div", { className: "inj-empty" }, "暂时无法显示构成 · " + why));
+			}
+			var total = Number(comp.totalBytes) || 0;
+			var transcript = Number(comp.transcriptBytes) || 0;
+			var budget = viz.budget && typeof viz.budget === "object" ? viz.budget : null;
+			var rawStatus = budget && budget.status ? String(budget.status) : "unrecorded";
+			var statusCls = cvStatusClass(rawStatus);
+			var budgetBytes = budget && budget.budgetBytes !== null && budget.budgetBytes !== undefined && isFinite(Number(budget.budgetBytes)) ? Number(budget.budgetBytes) : null;
+			if (budgetBytes === null && props && props.budgetBytes !== undefined && props.budgetBytes !== null && isFinite(Number(props.budgetBytes))) budgetBytes = Number(props.budgetBytes);
+			var txPct = budgetBytes && budgetBytes > 0 ? transcript / budgetBytes * 100 : null;
+			var cats = Array.isArray(comp.categories) ? comp.categories : [];
+			var segs = [], legend = [];
+			var catHint = {
+				user: "你发送的消息（[U]）",
+				assistant: "助手回复与推理记录（[A]/[R]）",
+				tools: "工具结果与整理后的工具组摘要（[T]/[Tgroup]）",
+				injected: "自动注入的目录、通知与回传（[C]/[N]/[V]）",
+				other: "轮次标记、续行与其他内容（如 [ROUND]）",
+				system: "系统提示与请求头部"
+			};
+			cats.forEach(function (cat) {
+				if (!cat) return;
+				var bytes = Number(cat.bytes) || 0;
+				if (bytes <= 0) return;
+				var k = String(cat.key || "other");
+				var pct = total > 0 ? bytes / total * 100 : 0;
+				var label = cat.label || k;
+				var hint = catHint[k] ? catHint[k] + " · " : "";
+				segs.push(e("span", { key: "s:" + k, className: "ci-vizseg ci-cat-" + k, style: { width: pct + "%" }, title: label + " · " + cvInt(bytes) + " B · " + cvPct(pct) }));
+				legend.push(e("div", { key: "l:" + k, className: "ci-vrow", title: hint + label + " · " + cvInt(bytes) + " B · " + cvPct(pct) },
+					e("span", { className: "ci-swatch ci-cat-" + k }), e("span", { className: "ci-vlb" }, label), e("span", { className: "ci-vnum" }, fmtB(bytes) + " · " + cvPct(pct))));
+			});
+			var chips = [];
+			if (budget) {
+				(budget.blockedTop || []).slice(0, 5).forEach(function (x) {
+					chips.push(e("span", { key: "b:" + x.reason, className: "ci-vchip ci-vchip-blocked", title: "未能改写的原因 " + x.reason + "，共 " + x.count + " 行（blockedCounts[" + x.reason + "] = " + x.count + "）" }, x.reason + " ×" + x.count));
+				});
+				if (budget.degradedCount > 0 && Array.isArray(budget.degradedTopRounds)) budget.degradedTopRounds.forEach(function (x, i) {
+					chips.push(e("span", { key: "d:" + i, className: "ci-vchip ci-vchip-degraded", title: "被改写的行按轮次汇总（按节省字节降序取前 3）" }, "R" + (x.round === null || x.round === undefined ? "?" : x.round) + " 降级 " + x.count + " 行 · 省 " + fmtB(x.savedBytes)));
+				});
+			}
+			var statusLabel = injBudgetStatusLabel(rawStatus);
+			var techLine;
+			if (budget) {
+				techLine = "预算状态 " + rawStatus + " · 降级 " + cvInt(budget.degradedCount || 0) + " 行（省 " + fmtB(budget.degradedSavedBytes || 0) + "） · blocked " + cvInt(budget.blockedRowsStored || 0) + " 行 / 命中 " + cvInt(budget.blockedHitTotal || 0) + " 次" + (budget.reason ? " · " + budget.reason : "");
+			} else {
+				techLine = "旧折叠记录没有预算字段（status/before/after/saved 不可得）";
+			}
+			return e("div", { className: "inj-card ci-viz inj-viz-card" },
+				head,
+				e("div", { className: "inj-viz-metrics" },
+					e("div", { className: "inj-viz-kpi", title: "当前发给模型的全部上下文体积，包含转录与系统提示/头部" },
+						e("span", null, "构成合计"), e("b", null, cvInt(total) + " B")),
+					e("div", { className: "inj-viz-kpi", title: "折叠后保存的精简转录；不包含系统提示/头部" },
+						e("span", null, "转录"), e("b", null, cvInt(transcript) + " B")),
+					(budgetBytes !== null ? e("div", { className: "inj-viz-kpi", title: "折叠后允许的转录体积上限（字节）。超出时才会触发预算控制与旧轮整理。" },
+						e("span", null, "预算"), e("b", null, cvInt(budgetBytes) + " B"), e("i", null, txPct !== null ? " · 转录占 " + cvPct(txPct) : "")) : null),
+					(viz.liveBytes !== null && viz.liveBytes !== undefined ? e("div", { className: "inj-viz-kpi", title: "模型请求里当前实际占用的上下文体积（live）" },
+						e("span", null, "实际占用"), e("b", null, cvInt(viz.liveBytes) + " B")) : null)),
+				(segs.length ? e("div", { className: "ci-vizbar", role: "img", "aria-label": "上次折叠后上下文构成：" + cats.filter(function (c) { return (Number(c && c.bytes) || 0) > 0; }).map(function (c) { return c.label + " " + cvInt(c.bytes) + " 字节"; }).join("，") }, segs) : e("div", { className: "ci-sub ci-vempty" }, "上次折叠后的转录为空")),
+				(legend.length ? e("div", { className: "ci-vlegend" }, legend) : null),
+				e("div", { className: "ci-vbudget" },
+					e("span", { className: "ci-vpill ci-vpill-" + statusCls, title: "最近一次折叠的预算状态：" + statusLabel + "（记录值 " + rawStatus + "）" }, statusLabel),
+					(budget
+						? e("span", { className: "ci-sub", title: "已改写 " + cvInt(budget.degradedCount || 0) + " 行；累计有 " + cvInt(budget.blockedHitTotal || 0) + " 行次为控制预算而保留原文（同一行可能跨多次折叠重复命中）。" }, "已改写 " + cvInt(budget.degradedCount || 0) + " 行 · 为控制预算保留 " + cvInt(budget.blockedRowsStored || 0) + " 行")
+						: e("span", { className: "ci-sub" }, "旧折叠记录没有预算字段（无法得知状态、改写前后体积与节省）"))),
+				e("details", { className: "inj-tech-details" },
+					e("summary", { title: "展开查看排查用的状态代码与保护原因" }, "技术细节"),
+					e("div", { className: "inj-tech-body" },
+						e("div", null, techLine),
+						(chips.length ? e("div", { className: "ci-vchips" }, chips) : null))),
+				e("div", { className: "ci-vtabs", role: "tablist", "aria-label": "上下文趋势视图" },
+					e("button", { type: "button", role: "tab", "aria-selected": mode === "rounds", className: "ci-vtab" + (mode === "rounds" ? " on" : ""), title: "按对话轮次查看累计体积与内容构成", onClick: function () { setMode("rounds"); } }, "按轮次"),
+					e("button", { type: "button", role: "tab", "aria-selected": mode === "folds", className: "ci-vtab" + (mode === "folds" ? " on" : ""), title: "按每一次成功折叠查看体积变化与预算结果", onClick: function () { setMode("folds"); } }, "按折叠")),
+				(mode === "folds" ? cvFoldTrend(viz) : cvRoundTrend(viz)),
+				e("details", { className: "inj-viz-note" },
+					e("summary", { title: "这些数字是怎么统计的" }, "统计口径"),
+					e("div", { className: "ci-vsub" }, "上次折叠后，转录按完整文本的行首标签估算（轮次标记等归入其他类别，续行继承上一行）；系统提示与请求头部取自折叠后的节点记录。这里与预算使用同一口径：按字符数换算成近似字节，不等同于模型计费 token。")));
 		}
 		// ===== MEMORY「外部记忆」面板 =====
 		// 数据面：GET /api/memory/status（只读 SQLite 快照）＋ POST /api/memory/config（三个开关热写 control.json）。
@@ -3002,12 +4107,6 @@ window.__ModuleLoader__.load({
 						inject: function (sessionId) { return { sessionId: sessionId || null }; } },
 					function (props) { return React.createElement(MemoryView, props || {}); });
 			});
-			ctx.slots.inject("conversation.input.dock", function () {
-				return ctx.slots.register(
-					{ name: "conversation.input.dock", id: "contextinjector-mode", order: 80,
-						inject: function (sessionId) { return { sessionId: sessionId || null }; } },
-					function (props) { return React.createElement(ModeDock, props || {}); });
-			});
 			// v2.3【会话页·在飞折叠】「压缩中」小标：让"上一轮输出正在压缩"在会话页可见（不再只在注入面板里）。
 			// 落点选择（按与 DSH「Deep diving...」状态行的贴近度排序）：
 			//   DSH 那个状态行（tokens 在 dsh-client-ui-conversation/lib/client.js:5610 的 TurnStatus，由 ChatView
@@ -3038,7 +4137,7 @@ window.__ModuleLoader__.load({
 		}
 		exports.apply = apply;
 		exports.inject = inject;
-		exports.__test = { frameSummary: frameSummary, fmtB: fmtB };
+		exports.__test = { frameSummary: frameSummary, fmtB: fmtB, cvInt: cvInt, cvPct: cvPct, cvStatusClass: cvStatusClass, cvMark: cvMark, cvRoundTrend: cvRoundTrend, cvFoldTrend: cvFoldTrend, ContextVizSection: ContextVizSection, InjectView: InjectView, parseTranscript: parseTranscript, parseTgroupDisplay: parseTgroupDisplay, TgroupBlock: TgroupBlock, tgroupUtf8Bytes: tgroupUtf8Bytes, injTgroupReason: injTgroupReason, injTgroupDiagnostic: injTgroupDiagnostic, injBudgetStatusLabel: injBudgetStatusLabel, injectIssues: injectIssues, injErrText: injErrText, injReadApi: injReadApi };
 		return module.exports;
 	}
 });

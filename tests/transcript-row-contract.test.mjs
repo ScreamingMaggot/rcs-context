@@ -106,9 +106,21 @@ check('transcript_expand 带 description 且是合法 JSON Schema', () => {
   assert.equal(tool.name, 'transcript_expand')
   assert.ok(typeof tool.description === 'string' && tool.description.length > 80, 'description too short/missing')
   assert.equal(tool.parameters.type, 'object')
-  assert.deepEqual(tool.parameters.required, ['seq'])
+  // v1.10.83 [Tgroup]: one-of selectors seq | seqs | group (cursor only with seqs/group); no single required field.
+  assert.equal(tool.parameters.required, undefined)
   assert.equal(tool.parameters.properties.seq.type, 'integer')
+  assert.equal(tool.parameters.properties.seqs.type, 'array')
+  assert.equal(tool.parameters.properties.group.type, 'string')
+  assert.equal(tool.parameters.properties.cursor.type, 'string')
+  assert.equal(tool.parameters.additionalProperties, false)
   assert.equal(typeof tool.output.render, 'function')
+})
+
+check('预算启用时 budgetPointers=true 让小结果也挂 raw=<seq>（可后续降级）', () => {
+  const rows = mod.transcribeIncremental([okSmall], { n: 0 }, { calls, rawPtrMinBytes: 1024, budgetPointers: true })
+  const t = rows.find((r) => r.startsWith('[T] '))
+  assert.match(t, /raw=200/)
+  assert.ok(!t.includes('rowid'), 'still no inline body when pointer is attached: ' + t)
 })
 
 console.log(out.join('\n'))

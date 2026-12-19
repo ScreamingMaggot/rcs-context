@@ -247,3 +247,60 @@ test('unknown fields still fail closed; unbounded preserved pattern never forces
 })
 
 function bsN() { return String.fromCharCode(92) + 'n' }
+
+// —— v1.10.79 additions: medium raw verification, guarded raw backfill, superseded catalog trim ——
+test('raw up to 20k chars is usable for cold-row verification; over-cap/truncated still fail closed', () => {
+  const payload = 'plain payload text '.repeat(26)
+  const row = '[ROUND] 1\n[T] shell|pwsh|-|OK|P2|cmd=x|exit=0|out_n=20|head="' + payload + '"|raw=10|tee=REQUIRED|trunc=mid\n[ROUND] 2'
+  const out = planTranscriptBudget({ text: row, currentRound: 2, keepRounds: 0, budgetBytes: 1, rawReader: () => ({ ok: true, text: payload + ' ' + 'filler words '.repeat(400), role: 'tool', truncated: false }) })
+  assert.equal(out.report.degradedRows.length, 1)
+  assert.equal(parseTranscriptRow(out.text.split('\n')[1]).fields.cold, '1')
+  const tooLong = 'plain payload text '.repeat(1100) + 'x'
+  const blocked = planTranscriptBudget({ text: row, currentRound: 2, keepRounds: 0, budgetBytes: 1, rawReader: () => ({ ok: true, text: tooLong, role: 'tool', truncated: false }) })
+  assert.equal(blocked.report.degradedRows.length, 0)
+  assert.equal(blocked.text, row)
+  const truncated = planTranscriptBudget({ text: row, currentRound: 2, keepRounds: 0, budgetBytes: 1, rawReader: () => ({ ok: true, text: payload, role: 'tool', truncated: true }) })
+  assert.equal(truncated.report.degradedRows.length, 0)
+})
+
+test('guarded rawSeqResolver backfills a missing raw pointer only when the row is actually degraded', () => {
+  const payload = 'abcdefghijklmnopqrstuvwxyz'.repeat(3)
+  const noRaw = '[ROUND] 1\n[T] shell|pwsh|-|OK|P2|head="' + payload + '"\n[ROUND] 2'
+  const calls = []
+  const out = planTranscriptBudget({ text: noRaw, currentRound: 2, keepRounds: 0, budgetBytes: 1,
+    rawReader: (seq) => ({ ok: true, text: payload, role: 'tool', truncated: false }),
+    rawSeqResolver: (row, idx) => { calls.push([row.fields.raw, idx]); return '10' } })
+  assert.equal(out.report.degradedRows.length, 1)
+  assert.equal(out.report.degradedRows[0].raw, '10')
+  assert.equal(out.report.degradedRows[0].rawBackfilled, true)
+  const parsed = parseTranscriptRow(out.text.split('\n')[1])
+  assert.equal(parsed.fields.raw, '10')
+  assert.equal(parsed.fields.cold, '1')
+  assert.ok(calls.length === 1 && calls[0][0] === undefined)
+  const met = planTranscriptBudget({ text: noRaw, currentRound: 2, keepRounds: 0, budgetBytes: 999999, rawReader: () => { throw new Error('must not read') }, rawSeqResolver: () => { throw new Error('must not resolve') } })
+  assert.equal(met.text, noRaw)
+})
+
+test('old superseded skill catalogs are trimmed when over budget; newest catalog and non-catalog [C] remain', () => {
+  const oldCat = '[C] <system-reminder> A skill is a reusable set of task-specific instructions. The following skills are available in this session: <available_skills> OLD-CATALOG ' + 'x'.repeat(120) + ' </available_skills>'
+  const newCat = '[C] <system-reminder> The available skill catalog changed. This complete catalog replaces every earlier available-skills list in this session: <available_skills> NEW-CATALOG ' + 'y'.repeat(120) + ' </available_skills>'
+  const other = '[C] IMPORTANT-NON-CATALOG-NOTICE '
+  const extra = '[C] The following skills are available in this session: <available_skills> SECOND-OLD-CATALOG '
+  const text = ['[ROUND] 1', oldCat, '[U] question', '[A] answer', extra, other, newCat, '[ROUND] 2'].join('\n')
+  const markerLen = utf8Bytes('[C] (older skill catalog superseded; omitted)')
+  const budget = utf8Bytes(text) - (utf8Bytes(oldCat) - markerLen) - 1
+  const out = planTranscriptBudget({ text, currentRound: 2, keepRounds: 0, budgetBytes: budget, rawReader: () => ({ ok: false, error: 'unused' }) })
+  assert.equal(out.report.trimmedCatalogs.length, 2)
+  const lines = out.text.split('\n')
+  assert.equal(lines[1], '[C] (older skill catalog superseded; omitted)')
+  assert.equal(lines[4], '[C] (older skill catalog superseded; omitted)')
+  assert.equal(lines[5], other, 'non-catalog [C] stays verbatim')
+  assert.equal(lines[6], newCat, 'latest complete catalog stays verbatim')
+  assert.ok(out.report.afterBytes <= budget)
+  assert.ok(out.report.savedBytes > 0)
+  const again = planTranscriptBudget({ text: out.text, currentRound: 2, keepRounds: 0, budgetBytes: budget, rawReader: () => ({ ok: false, error: 'unused' }) })
+  assert.equal(again.text, out.text)
+  assert.equal(again.report.trimmedCatalogs.length, 0)
+  const under = planTranscriptBudget({ text, currentRound: 2, keepRounds: 0, budgetBytes: 999999, rawReader: () => ({ ok: false, error: 'unused' }) })
+  assert.equal(under.text, text, 'under budget must be byte-identical no-op')
+})

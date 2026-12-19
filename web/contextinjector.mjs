@@ -36,7 +36,7 @@ import { join, dirname } from 'node:path'
 // A档：结构化工具折叠（纯规则 [T]+[V]，见 toolfold/）。默认 OFF，仅在 control.toolfoldStructured 开启时启用。
 import { foldOne as foldToolResult } from '../toolfold/toolfold.mjs'
 // controlled-rewrite：默认关闭的冷 [T] 行预算降级（纯规划，写回仍走 appendFoldCheckpoint）。
-import { planTranscriptBudget } from './transcript-budget.mjs'
+import { planTranscriptBudget, parseTranscriptRow } from './transcript-budget.mjs'
 // §13 消息来源分型（condense/ 共享纯模块，仿 ../toolfold 顶层兄弟目录惯例）：
 //   注入器侧转录 ROUND 仅计真人轮（source.kind==='user'），subagent 回传等不再漏进 [U]。
 //   与 LOGcompiler §13 修复对仗。设计见 docs/v2-优化设计.md §13。
@@ -55,7 +55,7 @@ const TRACE = process.env.DSH_CONTEXTINJECTOR_TRACE === '1'
 
 // v1.10.1 = v1.10 + keepInject 头部补录（foldHeadTranscript：注入节点之前的首条 user 不再从转录里消失）。
 // 注意：**不占用 v1.11–v1.14 号**——那些号已被 RCS 后继分支（v1.14.1，另一条 lineage）使用，避免版本号撞车。
-const PLUGIN_VERSION = 'v1.10.76 (折叠提交失败补 error-end：start 落盘后 summary/replace 任何一步抛错都补 compaction/end{error}，避免宿主 compaction 锁永久卡死、该会话此后再也无法原生压缩；回归 tests/fold-error-close.test.mjs) 内嵌 v1.10.75 (原生压缩 ⇒ 卷封存 + 轮次继承 + 边界缀增（用户定的最小改法）：①原生 compaction/end（非自身、无错误）时把当前卷的转录原文封存到 .ctxinjector/sealed/<sid>/v<N>.json，索引 <sid>.json 记 baseRound/resumeAfterSeq/volumes[]，进程重启后照样生效；封存卷不再被追加、不再进上下文。②轮次继承——新卷的 [ROUND] 从封存时的 foldRound 续号（不重头从 1 开始）。③从摘要边界缀增——新卷只缀增原生摘要覆盖范围（compaction/summary.shadowedSeqs 的最大 seq，回退 surface 上最后一条宿主检查点）之后的节点；仍留在表面的旧卷原地冻结（不遮蔽、不重转录）。④seedFoldState 跳过封存卷（seq ≤ resumeAfterSeq 或文本 hash 命中封存卷）——堵住"原生保留窗口正好落在旧卷上 ⇒ 重启 seed 把旧卷又灌回来"。⑤A/B：control.resetAfterNativeCompaction=false / env DSH_CONTEXTINJECTOR_NATIVE_RESET=0 回到旧行为。回归 tests/native-compaction-reset.test.mjs) 内嵌 v1.10.74 (原生压缩后不复活旧转录：①非自身 compaction/end ⇒ 清空折叠基线并允许重新 seed——此前 seedFoldState 只在 foldText 为空时跑，原生压缩把检查点总结掉后 st.foldText 仍是压缩前旧值，下一折按 transcript=foldText+新段把整份旧转录又拼回去 ⇒ 上下文立刻回到压缩前大小 ⇒ 下一轮再次越线、再次原生压缩（control.resetAfterNativeCompaction=false / env DSH_CONTEXTINJECTOR_NATIVE_RESET=0 可关，A/B 用）；②宿主原生压缩写的 compact-checkpoint 当压缩边界——转录分型把它记 opaque、不产行，折进遮蔽区等于把 summary 从模型视野里删掉，现在折叠从它之后开始、它始终留在表面；回归 tests/native-compaction-reset.test.mjs) 内嵌 v1.10.73 (DSH 0.2.2-rc.2 兼容：runtime-context 快照从裸文本改成 <system-reminder>The following information describes your current session: ...</system-reminder>，旧前缀（Current runtime context）整类失配 ⇒ 尾部快照不再被判为注入 ⇒ 被遮蔽后 DSH 逐轮补发；现在 source.kind 优先（runtime-context 进 DSH_INJECTED_KINDS），前缀匹配前剥 reminder 包裹；回归 tests/dsh-injected-rc2.test.mjs；rc.2 的 session 格式 v4 schema 与 compaction 协议逐字节未变，append 仅新增批量重载、单条形态保留) 内嵌 v1.10.72 (未落盘的 seq 不再冒充业务失败：raw append 是异步的，[T] 行渲染时该 seq 可能还没 flush，回执里的 seq-not-in-raw 只是「稍后再取」。v1.10.67 把它当业务失败提成 FAIL(seq-not-in-raw)，真机上一条 probe 的正文带该回执，[T] 行就标成 FAIL，而同一个 seq 稍后展开实得 6662B ⇒ 模型据此判「工具坏了」。现在 RETRYABLE_CODES 里的码记中性状态 PENDING，行仍只挂 raw=<seq>，不与 FAIL 同权重；readRawEntry 的该回执补 pending:true + hint，工具描述里写明 PENDING 的语义；PENDING 行也不再内联小回执预览（判定列已是「稍后再取」，别复述回执）。方案 2（渲染前 await 一次 raw flush）未采纳：给每个 [T] 行加一次 flush 等待，收益只是省掉一次重试) 内嵌 v1.10.71 (注册即被回收根治：真机"register 不抛错、工具却始终不在可见表里"的根因不是时机、不是 allow 白名单——是每处注册后紧跟的 ctx.effect(() => { dispose?.() }) 把它当场注销了：cordis 的 effect(execute) 会立即执行 execute 并把返回值当 disposer，于是"持有"变成了"立即释放"。隔离实测（tests/probe-effect-dispose.mjs）：naive 写法 registered=false，generator 写法 registered=true。插件内三处（ctx.tools 直挂 / ctx.inject 延迟挂 / 补挂器）统一改走 holdToolRegistration 的 generator 持有形。v1.10.69 的 inject:["tools"]、v1.10.70 的补挂与落盘诊断全部保留，作为无害兜底。模型侧因此第一次真正拿到 transcript_expand 的定义，[T] 行的 raw=<seq> 才成为可点入口) 内嵌 v1.10.70 (工具可见性：注册调用与 memory.mjs 完全一致（插件级 inject:["tools"] + apply 内 ctx.tools.register），但隔离实例实测 register 不抛错、工具就是进不了可见表——apply 时 n=1、1s 后同一实例 n=92/99（含 memory_*/MCP）里却没有它，2s/5s/10s 补挂同样不落。已把"何时丢、丢时 table 里有什么"写进 state-compiler/tools/transcript-expand.json 供线上复查（probe 缺 photoshop 等 bundle，结论不能直接外推到 live）。期间先加三处兜底：pre-step 与工具表变化时补挂、每步检查一次；同时转录行内联 FAIL(错误码) 保证不依赖该工具也能判真伪) 内嵌 v1.10.69 (工具可见性根因探查：工具注册的结论不再只进 console——真机 v1.10.67 的 armed/visible= 只打在用户 cmd 窗口里，重启后无从判读"加载了但模型看不到"。现在 register 成功/失败/可见性探测结果连同 tools/change 复检写进 STATE_DIR/tools/transcript-expand.json，并优先走 ctx.tools 直挂（与 memory.mjs 等已证明可见的插件同路径），tools 未注入才退回 ctx.inject 延迟挂载) 内嵌 v1.10.67 (转录可逆面三修：①工具用法写进注册表——transcript_expand 此前无 description，模型不知道 raw=<seq> 可点、更不知道判定真伪该点它（真机连着三轮回执 ok:false 仍凭 [T] 行尾 OK 下结论）；②业务层判定——行尾 OK/ERR 只判传输层，回执里的 {"ok":false,"error":...} 现在提成 FAIL(错误码)，错误码与体积无关、永远显示；③注册后自检——register 没抛错≠模型看得见，armed 行现在回读可见定义表印 visible=yes/NO 并单列一条 error；体积门槛：只有被遮蔽正文 ≥ rawPtrMinBytes（缺省 1024，control/env 热调、0=永远挂指针退回旧行为）才挂 raw=<seq>，小结果里**失败行与提问答复**把有界预览（≤160 字）内联进同一行 [T]、成功的小回执保持精简 —— 真机回放 71 条：2670B→3382B（+27%），换来 4 条业务失败可见原因、且不再需要回取) 内嵌 v1.10.66 (错误面收口：档位探测失败（off 被拒→去掉档位重试成功）不再进 errs，改记 effortDowngraded；condenseErrResolved 改按 本折成文段>0 且 fallbackReasons.llmErr=0 判定 ⇒ noShrink/tooShort 这类质量性回退不再把成功折叠标成失败。真机 18:53：aCount=6、aFolded=4、noShrink=2、无 llmErr，面板却挂红字) 内嵌 v1.10.65 (折叠侧路由降级：上游摘掉模型或宿主没配该 id 时，按 压缩路由→配置回退→本机 ollama 换路重试，并把实际服务的路由写进 last-fold 的 condenseRoute(via=fallback)；此前折叠侧完全没有降级，模型一死整折无损回退而本机 ollama 明明在跑) 内嵌 v1.10.64 (折叠记录可写性根治：last-fold 字面量曾引用 if 块内的 ioc/condenseErrResolved，两次导致 ioc is not defined ⇒ 整折 append-failed；已改函数级 let，并有结构性测试禁止 last-fold 引用块内变量。显式 max_tokens 不再二次收敛（maxTokensSent 可核验）。面板：已恢复的折叠不显示红字，标记移到「实际使用」行尾) 内嵌 v1.10.61 (错误回执分型：出过错但每一段都折叠成功时 last-fold 记 condenseErrResolved，WebUI 降级为灰字提示而非红字报错——真机 folded=1/1、fallback=0、salvaged=1 的面板仍显示 UNSUPPORTED_REASONING_EFFORT) 内嵌 v1.10.60 (辅助调用会话身份：折叠浓缩/记忆编译/整理三处 purpose=compaction 调用现在都带 sessionId（宿主 dsh-compaction-basic 与 dsh-session-title-llm 一直这么做，适配器靠它生成 x-opencode-session；缺失时 opencode-go 直接 400 MissingSessionID——这是档位回退之后撞到的第二层，实测被 v1.10.59 的档位回退救到的那次重试全部死在这里）) 内嵌 v1.10.59 (推理档位回退：宿主对没有 off 档的模型直接 finish=error UNSUPPORTED_REASONING_EFFORT（实测 opencode-go/deepseek-v4.1-flash），此前整条 [A] 无损回退、记忆编译静默失败；现在被拒时不传 reasoningEffort 再试一次，让正文以默认思考模式参与，并把原因记进 io.errs/llmLast；control.condenseReasoningEffort 置空时终于能表达「完全不传」(此前被真值判断当成未设置)) 内嵌 v1.10.58 (修复异步 turn-end fold 的 compaction turn 归属：调用方未显式给 turn 时，从当前会话事件回溯仍打开的 turn，避免落到下一轮时写 turn:null 触发 v4 日志 "compaction/start does not match the open turn"；内嵌 v1.10.40 (自绘折叠/记忆状态：隐藏宿主「上下文已压缩」行，输入框左侧状态胶囊显示「本折 x% · 累计 y%」，折叠/记忆编译/原生压缩各有琥珀脉冲；记忆编译与原生 compaction 的在飞标记落状态目录，结束即删。内嵌 v1.10.38 (检查点去重 + 微折门槛：同一会话复用同一 compactionId（聊天区只维护一行「上下文已压缩」，不再每轮追加）；摘要改为「本折 x.xx · 累计 y.yy」两个比值（<1 为省）；新原料不足 foldMinShadowBytes（缺省 2048，0=关）不折，等后续轮累积。内嵌 v1.10.37 (折叠触发减法：删除 agent/turn-stopping（本栈 0 次有效折叠），turn/end 成为唯一生产触发点并折掉刚结束的轮；pre-step 退回仅 join（foldJoinTimeoutMs 超时），next() 全路径恰好一次；移除 protectLatestRound 结构性死触发——实测一次 748B 浓缩 60.1s 挡在下一轮前的阻塞路径消失。内嵌 v1.10.36 (代码结构大纲升级为轻量词法抽取：多行签名拼接、箭头函数/IIFE 区分、类/impl 上下文前缀、按语言分规则、注释与单行函数体剔除；仍为 8 项/320 字上限，纯规则零模型。内嵌 v1.10.35 (read 折叠保留有界正文预览：首 24 行 + 末 8 行 + 代码结构大纲（≤320 字），完整原文仍由 raw=<seq> 承载；edit/write 增加 del/ins 行数统计；均不调用模型。内嵌 v1.10.34 (折叠可见性修复：提交改走宿主 compaction 协议 start→summary→compact-checkpoint 替换→end，UI 显示“上下文已压缩”标记且助手原文仍留在人类转录；turn-stopping/turn-end 触发保护最近一轮，不再当场遮掉刚流出的正文；[S] 快照行不再进折叠转录并在续传时清理旧残留；transcript_expand 改 ctx.inject 延迟挂载。内嵌 v1.10.33 (计量口径两处修正：①applyCondense 内部也认 off 档——此前只靠调用方判断，任何新调用点漏判就会在 off 档照样发起付费浓缩（实测真会调模型）；②`stat.calls` 改为**真实发起的调用次数**（llmText 里计数），预算预约数另存 callsReserved——旧口径把短行/回本闸提前返回的「预约」也算成调用，实测 tooShort 行 calls=1 而 auxCalls=0。内嵌 v1.10.32 (折叠账本幂等：同一区间被两个触发点各提交一次时不再重复记账（旧实现每笔写两行 ⇒ 按行求和的 raw/appended 总账翻倍）；monotonic 由硬编码 true 改为按 cumLines 与遮蔽 seq 实算；sanitizeSid 空串回退 unknown，杜绝 .jsonl 无名文件被多会话共用。内嵌 v1.10.31 (DSH session-format v4 兼容：④source.kind=plugin 属退役形态⇒写侧全部改 producer-owned kind=plugin:X（与官方 v3→v4 迁移同形态；v3 宿主对 kind 无枚举校验，单形态双宿主通吃）；读侧（防自转录/注入避让/分类器）统一走 pluginIdOf 双形态识别；⑤session.events 公开数组 rc.3+ 已移除，枚举改 ownEvents/snapshotEvents 兜底，杜绝空表静默降级。内嵌 v1.10.26 (DSH 0.1.5 兼容：①session.events[seq] → session.eventAt(seq)，0.1.5 已移除 events 公开数组，旧写法在 resume-seed/折叠时抛 "Cannot read properties of undefined (reading \'<seq>\')"；②surfaceOp replace 字段 start/end → startSeq/endSeq，0.1.5 按三键定长校验，旧字段名致 "carries an invalid replace surfaceOp"；③遮蔽集排除 role===\'system\' 节点，0.1.5 新增"seq 0 的 system prompt 只能被 system/message 且仅覆盖该节点"保护，旧行为使折叠范围从 0 起 ⇒ "node 0 holds the system prompt" 被拒。三处均保留旧版回退路径，同一文件可跑 0.1.1-rc.2 与 0.1.5-rc.2。含 v1.10.25 及此前全部修复；⑪漂移#11：0.1.7 把 tool-call 从"助手消息内容块"改为**独立 tool/call 事件**⇒ transcribeIncremental 的 pending 永不登记 ⇒ [T] 的工具名/目标整列退化为 ?（真机 118/118）；改以 callId→{name,arguments} 的**事件索引**（callIndexFromEvents）为权威源，块级缺失时回查；老宿主块内自带 name ⇒ 回查不命中、行为逐字不变；⑪b 主症状修复：0.1.7 的工具结果是 {role:tool, toolCallId, isError, content:[text]} **没有 tool-result 块** ⇒ 旧块级分支整类跳过 ⇒ 真机 205 节点折叠后 [T] 行数=0（模型看不到任何工具痕迹）。转录改双形态识别（isToolResultMsg/toolResultCallId，callId 与 isError 回落消息层），并新增**覆盖守卫**：增量内每个工具结果必须产出一行 [T]，少一行即拒绝本次折叠、本轮按原文发送)；⑫当前轮保护：折叠不得吃掉仍在飞的那一轮——closedPrefixEnd 在"所有 call 都已闭合"时返回表面末端，于是 pre-step 折发生在"本轮第 2 步"时会把本轮 user 消息与刚产出的助手回复一并折进转录，表面尾部变成 user 角色节点 ⇒ 宿主视其为未回答的用户轮 ⇒ 再跑一步 ⇒ 同一条用户消息被答两次（真机 session-de4959d2 回合 2 连续两条回答）。新增 openRoundClampEnd：轮起点之后无 turn/end ⇒ 遮蔽终点钳到该起点之前；已结束的轮不受影响；事件不可得则退回旧行为)；⑬压缩比口径修正：旧 shrink = transcriptBytes(累计转录)/shadowedBytes(本折遮蔽) 是**混合口径**，增量折叠上结构性 >1（真机 659%/917%/382400%）⇒ 抽出纯函数 foldShrinkOf 统一为**本折**口径（appendedBytes/incrementalRawBytes），三处引用与面板同步；累计量 transcriptBytes 原样保留；v1.10.40 首折 head 同口径：原样保留的 head 段不计入本折占比（真机 101%→18.5%）)'
+const PLUGIN_VERSION = 'v1.10.85 (注入面板 UI 重构：分组卡片式布局、折叠增强与旧轮工具组实时状态、运行诊断集中显示状态刷新/后台折叠/旧轮整理错误、直观中文标签与术语悬浮解释；内嵌 v1.10.84 (注入面板新增 [Tgroup] 实验开关（control.tgroup.enabled + allowSessions 随注入白名单同步）；内嵌 v1.10.83 ([Tgroup] Phase-1 默认关闭：仅显式配置且超预算时对最早可严格证明的 1 个旧轮；一轮单次会话模型调用（reasoningEffort=off，不重试/不换路/不抢救）、严格响应与 feed/skeleton/analysis 校验、净省门槛、all-or-nothing 回退；transcript_expand 支持 seqs/group 多成员 12000 字分页与 group 索引对 last-fold 校验；raw 双射/计数/顺序证明缺失即拒折；内嵌 v1.10.82 (修复子代理 session/flush 重入：回调先让出一个微任务，再读取 pending/清定时器/预检并提交，避免被 projection-cache 在 turn/end 发布期间同步 flush 时撞上 append 重入；两种监听顺序均由 awaited flush 在 detach 前提交且保持幂等；内嵌 v1.10.81 (子代理折叠改由宿主 awaited session/flush 提交（turn/end 后登记 pending，flush 优先/400ms 定时器兜底且互斥，detached/替换会话跳过；不提前闭合可被 steer 的轮）；严格空 mid-surface system-prompt retire 计入完整 span 不丢指令；[Tgroup] 中性工具组 WebUI 与 legacy raw 回填 fail-closed；内嵌 v1.10.80 (移除 single/double [A] 明文压缩：折叠资格仅由 gateFor/白名单决定，不再依赖 sessionModes；旧档位/环境变量/旧 UI 单双选项全部惰性兼容为无损工具转录，历史 [A] 行不改写；内嵌 v1.10.79 (预算恢复性 + system-prompt delta fold-through：①RAW_VERIFY_MAX_CHARS=20k 与 readRawEntry 展开上限一致；预算启用时所有 [T] 行都挂 raw=<seq>（budgetPointers），避免小结果未来无法冷降级；②rawBackfillResolver 仅在 append-only raw tool 顺序与既有 raw= 指针逐位证明一致后，才为缺指针旧 [T] 行补 raw=<seq>，且仅在真正降级时写出，计数/指针/证明不符即拒绝；③仅超预算时把已被后续完整技能目录明确取代的旧 [C] 快照压成占位标记，保留最新目录与非目录 [C]，幂等；④仅严格合法 active-only 且内容归属全覆盖、无 reset/complete/额外字段、非 leading system 的 DSH system-prompt delta 可随跨度整体覆盖，保留在 shadowedSeqs/sourceEventSeqs/raw 中且不转录；宿主在任意 compaction/summary 后由 systemSections 重建最新指令，其它 system/developer 仍 fail-closed。回归 tests/transcript-budget.test.mjs、tests/fold-span-safety.test.mjs、tests/transcript-row-contract.test.mjs) 内嵌 v1.10.78 (定向 tool-registry developer 节点可折叠 + 旧多段布局保持增量分段兼容：①仅 source.kind=tool-registry 且 content 全为合法 tool-addition/tool-removal 的 developer 节点在 system/developer span 屏障中豁免，仍在完整 shadowedSeqs/sourceEventSeqs 内，不挖洞、不删事件；普通 developer 文本与 system 仍拒折；②segments=false 遇到旧多段布局（>1 个自身 checkpoint 且 foldSeq 之前有未转录原始消息）时不再整段重写/永久 fresh-baseline-uncovered，保持旧增量分段语义只折新增尾部；③安全屏障只检查真实 replace 区间，旧前缀节点不再误阻断。回归 tests/fold-span-safety.test.mjs) 内嵌 v1.10.76 (折叠提交失败补 error-end：start 落盘后 summary/replace 任何一步抛错都补 compaction/end{error}，避免宿主 compaction 锁永久卡死、该会话此后再也无法原生压缩；回归 tests/fold-error-close.test.mjs) 内嵌 v1.10.75 (原生压缩 ⇒ 卷封存 + 轮次继承 + 边界缀增（用户定的最小改法）：①原生 compaction/end（非自身、无错误）时把当前卷的转录原文封存到 .ctxinjector/sealed/<sid>/v<N>.json，索引 <sid>.json 记 baseRound/resumeAfterSeq/volumes[]，进程重启后照样生效；封存卷不再被追加、不再进上下文。②轮次继承——新卷的 [ROUND] 从封存时的 foldRound 续号（不重头从 1 开始）。③从摘要边界缀增——新卷只缀增原生摘要覆盖范围（compaction/summary.shadowedSeqs 的最大 seq，回退 surface 上最后一条宿主检查点）之后的节点；仍留在表面的旧卷原地冻结（不遮蔽、不重转录）。④seedFoldState 跳过封存卷（seq ≤ resumeAfterSeq 或文本 hash 命中封存卷）——堵住"原生保留窗口正好落在旧卷上 ⇒ 重启 seed 把旧卷又灌回来"。⑤A/B：control.resetAfterNativeCompaction=false / env DSH_CONTEXTINJECTOR_NATIVE_RESET=0 回到旧行为。回归 tests/native-compaction-reset.test.mjs) 内嵌 v1.10.74 (原生压缩后不复活旧转录：①非自身 compaction/end ⇒ 清空折叠基线并允许重新 seed——此前 seedFoldState 只在 foldText 为空时跑，原生压缩把检查点总结掉后 st.foldText 仍是压缩前旧值，下一折按 transcript=foldText+新段把整份旧转录又拼回去 ⇒ 上下文立刻回到压缩前大小 ⇒ 下一轮再次越线、再次原生压缩（control.resetAfterNativeCompaction=false / env DSH_CONTEXTINJECTOR_NATIVE_RESET=0 可关，A/B 用）；②宿主原生压缩写的 compact-checkpoint 当压缩边界——转录分型把它记 opaque、不产行，折进遮蔽区等于把 summary 从模型视野里删掉，现在折叠从它之后开始、它始终留在表面；回归 tests/native-compaction-reset.test.mjs) 内嵌 v1.10.73 (DSH 0.2.2-rc.2 兼容：runtime-context 快照从裸文本改成 <system-reminder>The following information describes your current session: ...</system-reminder>，旧前缀（Current runtime context）整类失配 ⇒ 尾部快照不再被判为注入 ⇒ 被遮蔽后 DSH 逐轮补发；现在 source.kind 优先（runtime-context 进 DSH_INJECTED_KINDS），前缀匹配前剥 reminder 包裹；回归 tests/dsh-injected-rc2.test.mjs；rc.2 的 session 格式 v4 schema 与 compaction 协议逐字节未变，append 仅新增批量重载、单条形态保留) 内嵌 v1.10.72 (未落盘的 seq 不再冒充业务失败：raw append 是异步的，[T] 行渲染时该 seq 可能还没 flush，回执里的 seq-not-in-raw 只是「稍后再取」。v1.10.67 把它当业务失败提成 FAIL(seq-not-in-raw)，真机上一条 probe 的正文带该回执，[T] 行就标成 FAIL，而同一个 seq 稍后展开实得 6662B ⇒ 模型据此判「工具坏了」。现在 RETRYABLE_CODES 里的码记中性状态 PENDING，行仍只挂 raw=<seq>，不与 FAIL 同权重；readRawEntry 的该回执补 pending:true + hint，工具描述里写明 PENDING 的语义；PENDING 行也不再内联小回执预览（判定列已是「稍后再取」，别复述回执）。方案 2（渲染前 await 一次 raw flush）未采纳：给每个 [T] 行加一次 flush 等待，收益只是省掉一次重试) 内嵌 v1.10.71 (注册即被回收根治：真机"register 不抛错、工具却始终不在可见表里"的根因不是时机、不是 allow 白名单——是每处注册后紧跟的 ctx.effect(() => { dispose?.() }) 把它当场注销了：cordis 的 effect(execute) 会立即执行 execute 并把返回值当 disposer，于是"持有"变成了"立即释放"。隔离实测（tests/probe-effect-dispose.mjs）：naive 写法 registered=false，generator 写法 registered=true。插件内三处（ctx.tools 直挂 / ctx.inject 延迟挂 / 补挂器）统一改走 holdToolRegistration 的 generator 持有形。v1.10.69 的 inject:["tools"]、v1.10.70 的补挂与落盘诊断全部保留，作为无害兜底。模型侧因此第一次真正拿到 transcript_expand 的定义，[T] 行的 raw=<seq> 才成为可点入口) 内嵌 v1.10.70 (工具可见性：注册调用与 memory.mjs 完全一致（插件级 inject:["tools"] + apply 内 ctx.tools.register），但隔离实例实测 register 不抛错、工具就是进不了可见表——apply 时 n=1、1s 后同一实例 n=92/99（含 memory_*/MCP）里却没有它，2s/5s/10s 补挂同样不落。已把"何时丢、丢时 table 里有什么"写进 state-compiler/tools/transcript-expand.json 供线上复查（probe 缺 photoshop 等 bundle，结论不能直接外推到 live）。期间先加三处兜底：pre-step 与工具表变化时补挂、每步检查一次；同时转录行内联 FAIL(错误码) 保证不依赖该工具也能判真伪) 内嵌 v1.10.69 (工具可见性根因探查：工具注册的结论不再只进 console——真机 v1.10.67 的 armed/visible= 只打在用户 cmd 窗口里，重启后无从判读"加载了但模型看不到"。现在 register 成功/失败/可见性探测结果连同 tools/change 复检写进 STATE_DIR/tools/transcript-expand.json，并优先走 ctx.tools 直挂（与 memory.mjs 等已证明可见的插件同路径），tools 未注入才退回 ctx.inject 延迟挂载) 内嵌 v1.10.67 (转录可逆面三修：①工具用法写进注册表——transcript_expand 此前无 description，模型不知道 raw=<seq> 可点、更不知道判定真伪该点它（真机连着三轮回执 ok:false 仍凭 [T] 行尾 OK 下结论）；②业务层判定——行尾 OK/ERR 只判传输层，回执里的 {"ok":false,"error":...} 现在提成 FAIL(错误码)，错误码与体积无关、永远显示；③注册后自检——register 没抛错≠模型看得见，armed 行现在回读可见定义表印 visible=yes/NO 并单列一条 error；体积门槛：只有被遮蔽正文 ≥ rawPtrMinBytes（缺省 1024，control/env 热调、0=永远挂指针退回旧行为）才挂 raw=<seq>，小结果里**失败行与提问答复**把有界预览（≤160 字）内联进同一行 [T]、成功的小回执保持精简 —— 真机回放 71 条：2670B→3382B（+27%），换来 4 条业务失败可见原因、且不再需要回取) 内嵌 v1.10.66 (错误面收口：档位探测失败（off 被拒→去掉档位重试成功）不再进 errs，改记 effortDowngraded；condenseErrResolved 改按 本折成文段>0 且 fallbackReasons.llmErr=0 判定 ⇒ noShrink/tooShort 这类质量性回退不再把成功折叠标成失败。真机 18:53：aCount=6、aFolded=4、noShrink=2、无 llmErr，面板却挂红字) 内嵌 v1.10.65 (折叠侧路由降级：上游摘掉模型或宿主没配该 id 时，按 压缩路由→配置回退→本机 ollama 换路重试，并把实际服务的路由写进 last-fold 的 condenseRoute(via=fallback)；此前折叠侧完全没有降级，模型一死整折无损回退而本机 ollama 明明在跑) 内嵌 v1.10.64 (折叠记录可写性根治：last-fold 字面量曾引用 if 块内的 ioc/condenseErrResolved，两次导致 ioc is not defined ⇒ 整折 append-failed；已改函数级 let，并有结构性测试禁止 last-fold 引用块内变量。显式 max_tokens 不再二次收敛（maxTokensSent 可核验）。面板：已恢复的折叠不显示红字，标记移到「实际使用」行尾) 内嵌 v1.10.61 (错误回执分型：出过错但每一段都折叠成功时 last-fold 记 condenseErrResolved，WebUI 降级为灰字提示而非红字报错——真机 folded=1/1、fallback=0、salvaged=1 的面板仍显示 UNSUPPORTED_REASONING_EFFORT) 内嵌 v1.10.60 (辅助调用会话身份：折叠浓缩/记忆编译/整理三处 purpose=compaction 调用现在都带 sessionId（宿主 dsh-compaction-basic 与 dsh-session-title-llm 一直这么做，适配器靠它生成 x-opencode-session；缺失时 opencode-go 直接 400 MissingSessionID——这是档位回退之后撞到的第二层，实测被 v1.10.59 的档位回退救到的那次重试全部死在这里）) 内嵌 v1.10.59 (推理档位回退：宿主对没有 off 档的模型直接 finish=error UNSUPPORTED_REASONING_EFFORT（实测 opencode-go/deepseek-v4.1-flash），此前整条 [A] 无损回退、记忆编译静默失败；现在被拒时不传 reasoningEffort 再试一次，让正文以默认思考模式参与，并把原因记进 io.errs/llmLast；control.condenseReasoningEffort 置空时终于能表达「完全不传」(此前被真值判断当成未设置)) 内嵌 v1.10.58 (修复异步 turn-end fold 的 compaction turn 归属：调用方未显式给 turn 时，从当前会话事件回溯仍打开的 turn，避免落到下一轮时写 turn:null 触发 v4 日志 "compaction/start does not match the open turn"；内嵌 v1.10.40 (自绘折叠/记忆状态：隐藏宿主「上下文已压缩」行，输入框左侧状态胶囊显示「本折 x% · 累计 y%」，折叠/记忆编译/原生压缩各有琥珀脉冲；记忆编译与原生 compaction 的在飞标记落状态目录，结束即删。内嵌 v1.10.38 (检查点去重 + 微折门槛：同一会话复用同一 compactionId（聊天区只维护一行「上下文已压缩」，不再每轮追加）；摘要改为「本折 x.xx · 累计 y.yy」两个比值（<1 为省）；新原料不足 foldMinShadowBytes（缺省 2048，0=关）不折，等后续轮累积。内嵌 v1.10.37 (折叠触发减法：删除 agent/turn-stopping（本栈 0 次有效折叠），turn/end 成为唯一生产触发点并折掉刚结束的轮；pre-step 退回仅 join（foldJoinTimeoutMs 超时），next() 全路径恰好一次；移除 protectLatestRound 结构性死触发——实测一次 748B 浓缩 60.1s 挡在下一轮前的阻塞路径消失。内嵌 v1.10.36 (代码结构大纲升级为轻量词法抽取：多行签名拼接、箭头函数/IIFE 区分、类/impl 上下文前缀、按语言分规则、注释与单行函数体剔除；仍为 8 项/320 字上限，纯规则零模型。内嵌 v1.10.35 (read 折叠保留有界正文预览：首 24 行 + 末 8 行 + 代码结构大纲（≤320 字），完整原文仍由 raw=<seq> 承载；edit/write 增加 del/ins 行数统计；均不调用模型。内嵌 v1.10.34 (折叠可见性修复：提交改走宿主 compaction 协议 start→summary→compact-checkpoint 替换→end，UI 显示“上下文已压缩”标记且助手原文仍留在人类转录；turn-stopping/turn-end 触发保护最近一轮，不再当场遮掉刚流出的正文；[S] 快照行不再进折叠转录并在续传时清理旧残留；transcript_expand 改 ctx.inject 延迟挂载。内嵌 v1.10.33 (计量口径两处修正：①applyCondense 内部也认 off 档——此前只靠调用方判断，任何新调用点漏判就会在 off 档照样发起付费浓缩（实测真会调模型）；②`stat.calls` 改为**真实发起的调用次数**（llmText 里计数），预算预约数另存 callsReserved——旧口径把短行/回本闸提前返回的「预约」也算成调用，实测 tooShort 行 calls=1 而 auxCalls=0。内嵌 v1.10.32 (折叠账本幂等：同一区间被两个触发点各提交一次时不再重复记账（旧实现每笔写两行 ⇒ 按行求和的 raw/appended 总账翻倍）；monotonic 由硬编码 true 改为按 cumLines 与遮蔽 seq 实算；sanitizeSid 空串回退 unknown，杜绝 .jsonl 无名文件被多会话共用。内嵌 v1.10.31 (DSH session-format v4 兼容：④source.kind=plugin 属退役形态⇒写侧全部改 producer-owned kind=plugin:X（与官方 v3→v4 迁移同形态；v3 宿主对 kind 无枚举校验，单形态双宿主通吃）；读侧（防自转录/注入避让/分类器）统一走 pluginIdOf 双形态识别；⑤session.events 公开数组 rc.3+ 已移除，枚举改 ownEvents/snapshotEvents 兜底，杜绝空表静默降级。内嵌 v1.10.26 (DSH 0.1.5 兼容：①session.events[seq] → session.eventAt(seq)，0.1.5 已移除 events 公开数组，旧写法在 resume-seed/折叠时抛 "Cannot read properties of undefined (reading \'<seq>\')"；②surfaceOp replace 字段 start/end → startSeq/endSeq，0.1.5 按三键定长校验，旧字段名致 "carries an invalid replace surfaceOp"；③遮蔽集排除 role===\'system\' 节点，0.1.5 新增"seq 0 的 system prompt 只能被 system/message 且仅覆盖该节点"保护，旧行为使折叠范围从 0 起 ⇒ "node 0 holds the system prompt" 被拒。三处均保留旧版回退路径，同一文件可跑 0.1.1-rc.2 与 0.1.5-rc.2。含 v1.10.25 及此前全部修复；⑪漂移#11：0.1.7 把 tool-call 从"助手消息内容块"改为**独立 tool/call 事件**⇒ transcribeIncremental 的 pending 永不登记 ⇒ [T] 的工具名/目标整列退化为 ?（真机 118/118）；改以 callId→{name,arguments} 的**事件索引**（callIndexFromEvents）为权威源，块级缺失时回查；老宿主块内自带 name ⇒ 回查不命中、行为逐字不变；⑪b 主症状修复：0.1.7 的工具结果是 {role:tool, toolCallId, isError, content:[text]} **没有 tool-result 块** ⇒ 旧块级分支整类跳过 ⇒ 真机 205 节点折叠后 [T] 行数=0（模型看不到任何工具痕迹）。转录改双形态识别（isToolResultMsg/toolResultCallId，callId 与 isError 回落消息层），并新增**覆盖守卫**：增量内每个工具结果必须产出一行 [T]，少一行即拒绝本次折叠、本轮按原文发送)；⑫当前轮保护：折叠不得吃掉仍在飞的那一轮——closedPrefixEnd 在"所有 call 都已闭合"时返回表面末端，于是 pre-step 折发生在"本轮第 2 步"时会把本轮 user 消息与刚产出的助手回复一并折进转录，表面尾部变成 user 角色节点 ⇒ 宿主视其为未回答的用户轮 ⇒ 再跑一步 ⇒ 同一条用户消息被答两次（真机 session-de4959d2 回合 2 连续两条回答）。新增 openRoundClampEnd：轮起点之后无 turn/end ⇒ 遮蔽终点钳到该起点之前；已结束的轮不受影响；事件不可得则退回旧行为)；⑬压缩比口径修正：旧 shrink = transcriptBytes(累计转录)/shadowedBytes(本折遮蔽) 是**混合口径**，增量折叠上结构性 >1（真机 659%/917%/382400%）⇒ 抽出纯函数 foldShrinkOf 统一为**本折**口径（appendedBytes/incrementalRawBytes），三处引用与面板同步；累计量 transcriptBytes 原样保留；v1.10.40 首折 head 同口径：原样保留的 head 段不计入本折占比（真机 101%→18.5%）)))'
 // 持久化门控与状态（供 WebUI 面板读写/展示；只写纯标量 JSON，无内部活体对象）
 // v1.8 可移植：不再硬编码本机绝对路径。DSH_HOME 由启动器注入（start-dsh-web.cmd）；
 // 缺省回落到 ~/.dsh，使插件在任何人的机器上开箱可用（显式 env 仍最高优先）。
@@ -168,6 +168,9 @@ const NATIVE_COMPACTION_DIR = join(STATE_DIR, '.ctxinjector', 'native-compaction
 //   目录布局：sealed/<sid>.json = 索引（baseRound / resumeAfterSeq / volumes[]）；
 //             sealed/<sid>/v<N>.json = 该卷全文 + 元数据（rounds 区间、seq 区间、bytes、sha256）。
 const SEALED_DIR = join(STATE_DIR, '.ctxinjector', 'sealed')
+// [Tgroup] Phase-1 derived group index: <STATE_DIR>/.ctxinjector/tgroup-index/<sid>/<g>.json.
+// Never authority for checkpoints/raw; validated against its stored canonical line on use.
+const TGROUP_INDEX_DIR = join(STATE_DIR, '.ctxinjector', 'tgroup-index')
 // 【v1.10.5 ★必须-1（协作：TESTBRANCH 规格方 LogCompiler K）】折叠索引：seq 区间 ↔ 转录**累计行号**。
 //   为什么不用 last-fold.json：它会被后续折叠覆盖，不能做溯源锚点。本文件**只追加**（NDJSON）。
 //   为什么用累计行号而不是段内行号：转录是单调前缀（foldText 只追加），段内行号在 1MB 轮转下
@@ -399,23 +402,61 @@ function sessionIdOf(session) {
 }
 // 目录名可能是 session-<uuid>，运行时 session.id 可能是同值或去前缀的 uuid —— 归一比较
 const normSessionId = (s) => String(s ?? '').replace(/^session-?/i, '')
-// 【RCS 接入 2026-09-09，取自 RCS-0.1.0 返回包】子代理会话**不参与折叠**：
-//   子代理的价值恰恰是它读过的原始内容，折成 `[T] read | 文件 | OK` 之后它会"忘掉读过什么"
-//   并重新读；而且每次折叠还要多调一次浓缩模型。这直接旁路，语义上不折。
-//   判据：DSH 写进会话 header 的 `origin === 'subagent'`（dsh-subagent childSessionMeta；
-//   持久化读法见 list-children）。取不到时返回 false ⇒ 退化为"不旁路"，不会误伤主会话。
+// 【v1.10.80】子代理默认继承主/祖先会话的折叠资格：历史版本以“子代理不折”为由全部旁路，
+//   但子代理同样会遭遇上下文上限与宿主原生压缩。现在 [A] 明文压缩已移除，折叠只是无损工具转录，
+//   子代理继承父/祖先白名单即可参与；若自身被显式加入白名单也允许。仅继承已启用且列名者，
+//   非白名单/关闭状态下仍不折；无 parentSession 的丢失元数据案例保守不折。
 function isSubagentSession(session) {
   try {
     return session?.header?.origin === 'subagent' || session?.meta?.origin === 'subagent'
   } catch { return false }
 }
-function gateFor(sid, control, session) {
-  if (isSubagentSession(session)) return { gate: 'off', subagent: true } // 最高优先级：先于 TEST_ROUND/ENABLED
+function subagentParentId(session) {
+  try {
+    const h = session?.header || session?.meta || {}
+    if (h.origin !== 'subagent') return null
+    const id = h.parentSession ?? session?.parentSession ?? session?.parentSessionId
+    return id ? String(id) : null
+  } catch { return null }
+}
+function agentHeader(ctx, id) {
+  try {
+    const reg = ctx?.agents ?? (typeof ctx?.get === 'function' ? ctx.get('agents') : null)
+    const a = reg && typeof reg.get === 'function' ? reg.get(id) : null
+    return a?.session?.header ?? a?.header ?? null
+  } catch { return null }
+}
+function whitelistedSession(control, id) {
+  try {
+    if (!control || control.enabled !== true || !id) return false
+    return Array.isArray(control.sessions) && control.sessions.some((s) => normSessionId(s) === normSessionId(id))
+  } catch { return false }
+}
+function gateFor(sid, control, session, ctx = null) {
+  let subagent = false
+  try { subagent = isSubagentSession(session) } catch { /* ignore */ }
+  if (subagent) {
+    // 显式加入白名单（或将来宿主按子会话选择）优先。
+    if (whitelistedSession(control, sid)) return { gate: 'control', subagent: true, explicit: true }
+    // 默认继承：沿 parentSession 找已启用白名单中的祖先。ctx.agents 存在时还可解析嵌套子代理链；
+    // 拿不到父 header 时立即停止（fail-closed），不会因为“是子代理”就误折未启用主会话的孩子。
+    const visited = new Set()
+    let pid = subagentParentId(session)
+    while (pid) {
+      const key = normSessionId(pid)
+      if (visited.has(key)) break
+      visited.add(key)
+      if (whitelistedSession(control, pid)) return { gate: 'control', subagent: true, inheritedFrom: pid }
+      const h = agentHeader(ctx, pid)
+      if (!h || h.origin !== 'subagent') break
+      pid = h.parentSession ? String(h.parentSession) : null
+    }
+    return { gate: 'off', subagent: true }
+  }
   if (TEST_ROUND) return { gate: 'test' }
   if (ENABLED) return { gate: 'env' }
   const n = normSessionId(sid)
-  if (control && control.enabled === true && sid &&
-      Array.isArray(control.sessions) && control.sessions.some((s) => normSessionId(s) === n)) return { gate: 'control' }
+  if (whitelistedSession(control, sid)) return { gate: 'control' }
   return { gate: 'off' }
 }
 function persistLastFold(meta) {
@@ -862,6 +903,92 @@ function isSystemNode(m) {
 function isNonTranscriptNode(m) {
   return m?.role === 'system' || m?.role === 'developer'
 }
+// v1.10.78：tool-registry 的 developer 节点只是 DSH 的工具增删记录（纯 tool-addition/
+// tool-removal 块，没有自然语言指令）。宿主把它投影为当前 tools 声明；当前 route 下甚至
+// 不发给 provider，支持 mid-conversation 的 route 在缺 update 时也有完整当前工具回退。
+// 因而允许这类节点被折叠跨度完整覆盖（仍在 shadowedSeqs/sourceEventSeqs 中，绝不挖洞）；
+// 带任何文本块或其他 source 的 developer/message 仍按非转录指令保护。
+function isToolRegistryUpdate(m) {
+  if (m?.role !== 'developer' || m?.source?.kind !== 'tool-registry') return false
+  const blocks = blocksOf(m)
+  return blocks.length > 0 && blocks.every((b) => {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return false
+    const keys = Object.keys(b)
+    return keys.length === 2 && keys.includes('type') && keys.includes('toolName')
+      && (b.type === 'tool-addition' || b.type === 'tool-removal')
+      && typeof b.toolName === 'string' && b.toolName.length > 0
+  })
+}
+// v1.10.79：DSH 结构化 system-prompt delta（append 在 surface 中段，不是完整重置/退役）。
+// 宿主 systemSections projection 收到任意 compaction/summary 后会 needsRebuild=true；
+// 下一次 admission 会从 committed log 重建所有 effective sections，把最新指令以完整
+// reset system prompt 重新放到 leading head。因此合法 delta 即使被本次 replace 覆盖，
+// 也不会静默丢失指令；但 RCS 自己不转录 system 文本。只允许严格结构合法、内容归属完整
+// 的 active-only delta（例如 e6e5bad9 seq7110 的 computer-use:dsh-cua 更新），其它 system、
+// 完整 reset prompt、带未知字段或未归属 content 的节点继续作为屏障 fail-closed。
+function isSystemPromptDelta(m) {
+  if (m?.role !== 'system' || m?.source?.kind !== 'system-prompt') return false
+  const src = m.source
+  if (src.reset !== undefined || src.complete !== undefined) return false
+  if (!Array.isArray(src.sections) || src.sections.length === 0) return false
+  const blocks = Array.isArray(m.content) ? m.content : []
+  if (blocks.length === 0) return false
+  for (const b of blocks) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return false
+    const keys = Object.keys(b)
+    if (keys.length !== 2 || !keys.includes('type') || !keys.includes('text')) return false
+    if (b.type !== 'text' || typeof b.text !== 'string') return false
+  }
+  const referenced = new Set()
+  for (const s of src.sections) {
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return false
+    for (const k of Object.keys(s)) if (!['name', 'order', 'state', 'contentIndex', 'noticeIndex'].includes(k)) return false
+    if (s.state !== 'active') return false
+    if (typeof s.name !== 'string' || !s.name.trim()) return false
+    if (!Number.isInteger(s.order)) return false
+    if (!Number.isInteger(s.contentIndex) || s.contentIndex < 0 || s.contentIndex >= blocks.length) return false
+    if (referenced.has(s.contentIndex)) return false
+    referenced.add(s.contentIndex)
+    if (s.noticeIndex !== undefined) {
+      if (!Array.isArray(s.noticeIndex)) return false
+      for (const idx of s.noticeIndex) {
+        if (!Number.isInteger(idx) || idx < 0 || idx >= blocks.length || referenced.has(idx)) return false
+        referenced.add(idx)
+      }
+    }
+  }
+  return referenced.size === blocks.length
+}
+// v1.10.81：DSH 在中段 system-prompt delta 被清除时，会 append 一个严格空的 system/message
+// （sections:[]、content:[]、无 reset/complete）替换旧 delta（真机 2b68a121 seq2918）。
+// 它没有任何指令正文；旧 delta 已在日志与本次 replace 之外，完整事件仍 append-only 保留。
+// 允许这个无文本空节点随跨度覆盖（仍保留在 shadowedSeqs/sourceEventSeqs，不挖洞）；
+// 仍有任何正文/未知字段/非空 sections 的 system-prompt 继续按 isSystemPromptDelta 严格校验。
+function isEmptySystemPromptRetire(m) {
+  if (m?.role !== 'system' || m?.source?.kind !== 'system-prompt') return false
+  if (Object.keys(m).some((k) => !['role', 'content', 'source', 'id'].includes(k))) return false
+  const src = m.source
+  if (Object.keys(src).some((k) => k !== 'kind' && k !== 'sections')) return false
+  if (!Array.isArray(src.sections) || src.sections.length !== 0) return false
+  if (!Array.isArray(m.content) || m.content.length !== 0) return false
+  if (m.id !== undefined && typeof m.id !== 'string') return false
+  return true
+}
+// capable route + deferredLoading 的残余风险：若该 tool-registry 事件引用的 headerSeq
+// 声明了任何 deferLoading 工具，删除 update 后宿主 fallback 不会激活这些 deferred 工具。
+// 这种形状仍保持拒绝折叠（fail-closed）；当前生产 route 无 deferred、toolsDeferred=0。
+function toolRegistryHeaderSafe(session, seq) {
+  try {
+    const ev = evAt(session, seq)
+    const headerSeq = ev?.data?.headerSeq
+    if (headerSeq === undefined) return true // removal-only 或合成夹具；宿主 v4 对 additions 强制 headerSeq
+    const h = evAt(session, headerSeq)
+    if (!h || h.type !== 'request/header' || !h.data?.header) return false
+    const tools = h.data.header.tools
+    if (!Array.isArray(tools)) return true
+    return !tools.some((t) => t && t.deferLoading === true)
+  } catch { return false }
+}
 // v1.10.26 (RCS↔DSH 0.1.5 compat): DSH 0.1.5 validates a replace surfaceOp as
 // exactly {op,startSeq,endSeq}, while <=0.1.1 used {op,start,end}. Emit the new
 // shape; the three-key exact-length check forbids sending both spellings.
@@ -1142,7 +1269,10 @@ function transcribeIncremental(msgs, roundState, opts = {}) {
     //   失败原因看得到，成功的小回执（ok:true / "No matches found"）正文没有信息量、不内联。
     const pointerMin = Number.isFinite(opts?.rawPtrMinBytes) ? opts.rawPtrMinBytes : RAW_PTR_MIN_BYTES
     const keepPayload = PAYLOAD_KEEP.has(String(rec.op))
-    const hasPointer = Number.isFinite(rawSeq) && (payloadBytes >= pointerMin || keepPayload)
+    // When the byte budget is active, attach raw=<seq> to every tool result (even small
+    // receipts below rawPtrMinBytes) so a later fold can safely degrade it without losing
+    // provenance. The default non-budget behavior keeps the rawPtrMinBytes threshold.
+    const hasPointer = Number.isFinite(rawSeq) && (payloadBytes >= pointerMin || keepPayload || opts?.budgetPointers === true)
     const extra = []
     if (hasPointer) extra.push('raw=' + rawSeq)
     if (Number.isFinite(callSq) && /^(?:write|edit|str_replace|str_replace_editor)$/.test(rec.op)) extra.push('call=' + callSq)
@@ -1295,14 +1425,8 @@ const CONDENSE_SYS = '你是 AI 输出的有损压缩器。把给定的一条 AI
 //   `_xchg\FROM-….md` 之类规范化/补全）。新版把这些立成铁律后：**非逐字行 0**、输出行 962→756
 //   （召回 243→201，即"宁可漏抄不可改字"——正是本插件既定原则"错误载荷比丢失更糟"）。
 const KEYS_SYS = '你是载荷值提取器：从给定原文里，把"未来可能被引用的具体值"逐字摘抄成清单，一行一个。\n\n只允许摘抄，不允许改写：每个值都必须与原文逐字节一致；不得翻译、缩写、补全、换算或猜测。原文里没有的值，绝不许出现在输出里；一个合格的值都找不到时，输出空（不要为凑输出而编）。\n\n合格的值：孤立的数值（结果 24、比率 0.31、端口 8787、行号 200）、短 ID 或 hash 片段（e7b40c73、DC364B19）、标记词（CLEANUP_OK）、文件名或目录名（summary.txt、branch1）、版本号（v1.10.17）、链接（http://…）。\n不合格：整句、从句、动宾短语、对话正文、段落残余、步骤标题或编号（Step 1、步骤2、操作：pwsh）、占位符（⟦ID0⟧ 及其碎片）。含谓词（是/请/提供/执行/需要/无法/完成/确认）的行一律不算值。\n\n输出：每行一个值，不加编号、项目符号、引号或任何解释；重复的值只留一次。'
-// #10：把内置默认压缩提示词暴露给 WebUI（runtime.json.defaultPrompts），供用户在自定义前查看/对照。
-// 单一来源——不重复到 host，只在此写一次；host /status 已读 runtime.json。
-try {
-  let _cur = null
-  try { _cur = JSON.parse(readFileSync(RUNTIME_FILE, 'utf8')) } catch { _cur = {} }
-  _cur.defaultPrompts = { single: CONDENSE_SYS, keys: KEYS_SYS }
-  writeFileSync(RUNTIME_FILE, JSON.stringify(_cur, null, 2) + '\n', 'utf8')
-} catch { /* runtime.json 不可写则忽略，折叠时再补 */ }
+// v1.10.80：single/double 明文压缩已移除。旧 runtime.json.defaultPrompts 仅作历史字段保留，
+// 启动不再写它；旧内容不会触发任何调用。
 // —— [A] 浓缩管道 guard（p1b 实证复用）：结构可识别载荷先占位、浓缩后再规则回填——弱模型从不接触真值，
 //    无从抄错/截断/幻觉（e2e 实测 4B 把 branchID=e7b40c73 写成 e7b4073、幻觉 e7b40c77）。——
 const G_SLOT_RE = /⟦([A-Z]+)(\d+)⟧/g
@@ -1544,6 +1668,98 @@ async function llmTextOnce(ctx, route, system, user, maxTokens, sink, llmFixed, 
   }
   if (!text.trim()) { sink?.('empty output'); return { ok: false, effortRejected: false, error: 'empty output' } } // P5：空输出过去是"静默回退"，连原因都不留
   return { ok: true, text: text.trim() }
+}
+
+// ========== v1.10.83 [Tgroup] Phase-1: one-attempt session-model call ==========
+// Contract §3.3: session route only; ONE llm.stream attempt; no fallbackRoutes, no salvage, no
+// automatic reasoning-effort retry; always request reasoningEffort:"off" (a provider that rejects
+// off yields fallback baseline — never silently retry with thinking mode). Abort is enforced both
+// via GenerateOptions.signal and a hard race around iterator.next() for adapters that ignore it.
+async function tgroupModelCall(ctx, route, { system, user, maxTokens, maxWallMs, sessionId }) {
+  const out = { ok: false, attempts: 0, wallMs: 0, usage: null, finish: null, error: null, errorCode: null, text: '' }
+  const t0 = Date.now()
+  const finishOut = () => { out.wallMs = Date.now() - t0; return out }
+  const llm = llmOf(ctx)
+  if (!llm || typeof llm.stream !== 'function') { out.error = 'llm-service-unavailable'; out.errorCode = 'LLM_UNAVAILABLE'; return finishOut() }
+  if (!route?.provider || !route?.model) { out.error = 'route-missing'; out.errorCode = 'ROUTE_MISSING'; return finishOut() }
+  const ac = new AbortController()
+  let timedOut = false
+  let timer = null
+  try {
+    timer = setTimeout(() => { timedOut = true; try { ac.abort(new Error('tgroup-wall-timeout')) } catch { /* ignore */ } }, Math.max(1, Number(maxWallMs) || 60000))
+    if (typeof timer.unref === 'function') timer.unref()
+    const req = {
+      provider: route.provider, model: route.model,
+      messages: [await userMessage(user)], system,
+      temperature: 0, maxTokens,
+      reasoningEffort: 'off', signal: ac.signal, purpose: 'compaction',
+    }
+    if (sessionId) req.sessionId = auxSessionId(sessionId)
+    out.attempts = 1
+    let iterator = null
+    try { iterator = llm.stream(req)?.[Symbol.asyncIterator]?.() ?? null } catch (err) { out.error = String(err?.message ?? err); out.errorCode = 'STREAM_CALL_ERROR'; return finishOut() }
+    if (!iterator) { out.error = 'stream-unavailable'; out.errorCode = 'STREAM_UNAVAILABLE'; return finishOut() }
+    const abortP = new Promise((resolve) => {
+      const on = () => resolve({ kind: 'abort' })
+      if (ac.signal.aborted) on()
+      else ac.signal.addEventListener('abort', on, { once: true })
+    })
+    let text = ''
+    let finish = null
+    let usage = null
+    let streamErr = null
+    try {
+      while (true) {
+        const nb = await Promise.race([
+          Promise.resolve(iterator.next()).then((v) => ({ kind: 'next', v }), (e) => ({ kind: 'error', e })),
+          abortP,
+        ])
+        if (nb.kind === 'abort') { streamErr = timedOut ? 'wall-timeout' : 'aborted'; break }
+        if (nb.kind === 'error') { streamErr = 'stream error: ' + String(nb.e?.message ?? nb.e); break }
+        if (nb.v?.done) break
+        const chunk = nb.v?.value
+        if (!chunk) continue
+        if (chunk.type === 'text-delta') text += chunk.text ?? ''
+        else if (chunk.type === 'usage') usage = chunk.usage ?? chunk
+        else if (chunk.type === 'finish') finish = chunk.reason
+      }
+    } finally {
+      try {
+        if (typeof iterator.return === 'function') await Promise.race([Promise.resolve(iterator.return()).catch(() => {}), new Promise((r) => setTimeout(r, 50))])
+      } catch { /* ignore */ }
+    }
+    if (usage && typeof usage === 'object') {
+      const u = {}
+      for (const k of ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens', 'reasoningTokens']) {
+        if (Number.isFinite(usage[k])) u[k] = Math.max(0, Math.floor(usage[k]))
+      }
+      out.usage = Object.keys(u).length ? u : null
+    }
+    const finInfo = finish && typeof finish === 'object' ? { kind: finish.kind ?? null, ...(finish.failure?.code ? { code: String(finish.failure.code).slice(0, 80) } : {}) } : null
+    out.finish = finInfo
+    if (streamErr) {
+      out.error = streamErr
+      out.errorCode = streamErr === 'wall-timeout' ? 'WALL_TIMEOUT' : (streamErr === 'aborted' ? 'ABORTED' : 'STREAM_ERROR')
+      return finishOut()
+    }
+    if (!finish) { out.error = 'no-finish'; out.errorCode = 'NO_FINISH'; return finishOut() }
+    if (finish.kind !== 'stop') {
+      const fail = finish.failure ? String(finish.failure.code ?? '') + ':' + String(finish.failure.message ?? '').slice(0, 160) : ''
+      out.error = 'finish=' + String(finish.kind ?? 'unknown') + (fail ? ' ' + fail : '')
+      out.errorCode = String(finish.failure?.code ?? ('FINISH_' + String(finish.kind ?? 'unknown'))).slice(0, 80)
+      return finishOut()
+    }
+    if (!String(text).trim()) { out.error = 'empty-output'; out.errorCode = 'EMPTY_OUTPUT'; return finishOut() }
+    out.ok = true
+    out.text = text
+    return finishOut()
+  } catch (err) {
+    out.error = String(err?.message ?? err)
+    out.errorCode = 'CALL_EXCEPTION'
+    return finishOut()
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 // 串行链：多会话并发折叠时对模型调用排队，避免打爆本地/远端推理
@@ -1989,14 +2205,17 @@ export function readRawEntry(rawDir, sid, seq, maxChars = 4000, cache = null) {
     if (!cache.bySeq) {
       try {
         const bySeq = new Map()
+        const rows = []
         for (const line of readFileSync(file, 'utf8').split('\n')) {
           if (!line.trim()) continue
           let row = null
           try { row = JSON.parse(line) } catch { continue }
+          rows.push(row)
           const k = Number(row?.seq)
           if (Number.isFinite(k) && !bySeq.has(k)) bySeq.set(k, row)
         }
         cache.bySeq = bySeq
+        cache.rows = rows
         cache.file = file
       } catch (err) {
         cache.error = String(err?.message ?? err)
@@ -2026,6 +2245,53 @@ export function readRawEntry(rawDir, sid, seq, maxChars = 4000, cache = null) {
     bytes: text.length, truncated: text.length > capN,
     text: text.length > capN ? text.slice(0, capN) : text,
   }
+}
+
+// Guarded backfill for legacy transcript rows that predate always-on raw pointers. The raw
+// file is append-only in fold order, and every [T] row is emitted in the same order as its
+// tool result. We only enable the resolver when the prefix of raw tool records aligns 1:1
+// with the transcript's tool rows AND every existing raw=<seq> pointer in that prefix agrees
+// with the corresponding raw record. Newly added rows after the last raw record are ignored
+// (they are in the protected current window and get their pointer from budgetPointers).
+function rawBackfillResolver(rawDir, sid, transcript, cache) {
+  try {
+    if (!cache.bySeq) readRawEntry(rawDir, sid, -1, 1, cache)
+    if (!cache.bySeq || !Array.isArray(cache.rows)) return null
+    const rawTools = cache.rows.filter((r) => r?.msg?.role === 'tool' || r?.msg?.source?.kind === 'tool')
+    if (rawTools.length === 0) return null
+    const rawSeqs = rawTools.map((r) => Number(r.seq))
+    if (rawSeqs.some((n) => !Number.isInteger(n) || n < 0) || new Set(rawSeqs).size !== rawSeqs.length) return null
+    const lines = String(transcript ?? '').split('\n')
+    // v1.10.81：任一持久化 [Tgroup] 工具组出现即停用 legacy 位置回填。工具组可能代表多条 [T]，
+    // 旧的 1:1 位置证明不再成立；显式 raw=<seq> 指针由新的行/指针字段直接使用，不依赖本回填。
+    if (lines.some((line) => line.startsWith('[Tgroup] '))) return null
+    const toolIdxs = []
+    const pointed = []
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith('[T] ')) continue
+      // Subagent relay rows are emitted as `[T] subagent | <id> | OK` followed by `[V] <text>`.
+      // They are NOT tool results from raw/<sid>.jsonl and must never consume a raw tool slot in
+      // the positional proof (otherwise every later row points at the wrong raw seq).
+      if (/^\[T\] subagent \| [^|]+ \| OK$/.test(lines[i]) && String(lines[i + 1] ?? '').startsWith('[V] ')) continue
+      toolIdxs.push(i)
+      const parsed = parseTranscriptRow(lines[i])
+      const rv = parsed?.fields?.raw
+      pointed.push(typeof rv === 'string' && /^\d+$/.test(rv) ? rv : null)
+    }
+    if (toolIdxs.length < rawTools.length) return null
+    let proof = 0
+    for (let k = 0; k < rawTools.length; k++) {
+      if (pointed[k] !== null) {
+        if (pointed[k] !== String(rawSeqs[k])) return null
+        proof += 1
+      }
+    }
+    if (proof === 0) return null
+    const map = new Map()
+    for (let k = 0; k < rawTools.length; k++) if (pointed[k] === null) map.set(toolIdxs[k], rawSeqs[k])
+    if (map.size === 0) return null
+    return (_row, lineIndex) => map.get(lineIndex) ?? null
+  } catch { return null }
 }
 
 function sidFromExec(exec) {
@@ -2149,34 +2415,43 @@ export function appendFoldCheckpoint(session, {
   }
 }
 
-export function makeTranscriptExpandTool({ rawDir = RAW_DIR } = {}) {
+export function makeTranscriptExpandTool({ rawDir = RAW_DIR, indexDir = TGROUP_INDEX_DIR, lastFoldDir = LAST_FOLD_PER } = {}) {
   return {
     name: 'transcript_expand',
-    // 【工具用法 · v1.10.67】用法规约就该写在注册表里：模型看得到的是工具目录，
-    //   看不到插件源码与设计笔记。此前本工具无 description，模型即使拿到了 raw=<seq>
-    //   也不知道它可点、更不知道该在"判定真伪/需要精确载荷"时点它（真机：连续三轮
-    //   凭 [T] 行尾 OK 下结论，从未想到回取）。下面这些句子就是给模型的使用说明。
     description:
       '展开被折叠转录遮蔽的工具结果原文（只读）。' +
-      '[T] 行尾的 raw=<seq> 就是这里的 seq。' +
+      '[T] 行尾的 raw=<seq> 就是这里的 seq（旧式单条）。' +
       '何时用：要判定某一步是否真的成功（行尾 OK/ERR 只是传输层，业务失败记作 FAIL(错误码)）、' +
       '需要精确的错误码/报错全文/文件内容/命令输出，或摘要太短不足以决策时，调它取原文，不要凭摘要猜。' +
       '何时不必用：小结果（<rawPtrMinBytes）里，失败行与提问答复的预览已内联在 [T] 行、成功的小回执无需正文；' +
       '当前轮与尚未折叠的步骤不在 raw 中，会返回 seq-not-in-raw（[T] 行里记作 PENDING，不是失败）——' +
-      '那些内容仍在你的上下文里，不必查询。',
+      '那些内容仍在你的上下文里，不必查询。' +
+      '[Tgroup] 行是工具组的派生整理：analysis 是不可信模型摘要，不是原始工具结果；raw 数组是该组全部成员 seq。' +
+      '取工具组原文用 seqs:[...]（一次最多 24 个）或用 group:"tg1-…" 选中整组；大结果分页返回，按 nextCursor 继续，' +
+      'offset/end/textTruncated 说明每成员是否为完整原文；不能把摘要当作原文或事实依据。',
     parameters: {
       type: 'object',
       properties: {
-        seq: { type: 'integer', description: 'The raw=<seq> value from a [T] row.' },
+        seq: { type: 'integer', minimum: 0, description: 'Legacy single selector: raw=<seq> from a [T] row.' },
+        seqs: { type: 'array', items: { type: 'integer', minimum: 0 }, minItems: 1, maxItems: 24, uniqueItems: true, description: 'Explicit [Tgroup] raw member seqs (multi paging mode).' },
+        group: { type: 'string', pattern: '^tg1-[0-9a-f]{16}$', description: 'A [Tgroup] g handle; resolves its validated raw members when committed.' },
+        cursor: { type: 'string', maxLength: 256, description: 'Opaque nextCursor from a previous seqs/group page.' },
         sid: { type: 'string', description: 'Session id; defaults to the current session.' },
-        maxChars: { type: 'integer', minimum: 200, maximum: 20000, description: 'Preview cap (default 4000).' },
+        maxChars: { type: 'integer', minimum: 200, maximum: 20000, description: 'Legacy seq only: preview cap (default 4000).' },
       },
-      required: ['seq'],
       additionalProperties: false,
     },
     output: {
       schema: { type: 'object', properties: { ok: { type: 'boolean' }, text: { type: 'string' } }, additionalProperties: true },
       render(args, value) {
+        if (value?.ok && Array.isArray(value.members)) {
+          const lines = [`raw tool-group page: members=${value.members.length} chars=${value.pageChars ?? value.chars ?? 0} totalMembers=${value.totalMembers ?? value.members.length}${value.complete ? ' (complete)' : ' (more pages)'}${value.nextCursor ? ' nextCursor=' + value.nextCursor : ''}`]
+          for (const m of value.members) {
+            lines.push(`--- raw seq=${m.seq} offset=${m.offset} end=${m.end} totalChars=${m.totalChars}${m.textTruncated ? ' (more pages for this member)' : ''} sha256=${m.sha256}`)
+            lines.push(m.text ?? '')
+          }
+          return [{ type: 'text', text: lines.join('\n') }]
+        }
         if (value?.ok) {
           const head = `raw seq=${value.seq} bytes=${value.bytes}${value.truncated ? ' (truncated)' : ''}\n`
           return [{ type: 'text', text: head + value.text }]
@@ -2184,12 +2459,73 @@ export function makeTranscriptExpandTool({ rawDir = RAW_DIR } = {}) {
         return [{ type: 'text', text: JSON.stringify(value) }]
       },
     },
-    timeoutMs: 5000,
+    timeoutMs: 10000,
     isConcurrencySafe: () => true,
     async execute(args, exec) {
-      const sid = sanitizeSid(String(args?.sid || sidFromExec(exec) || '').replace(/^session-?/i, ''))
-      if (!sid || sid === 'unknown') return { ok: false, error: 'no-session-scope' }
-      return readRawEntry(rawDir, sid, args?.seq, args?.maxChars)
+      try {
+        if (!args || typeof args !== 'object') return { ok: false, error: 'bad-arguments' }
+        const has = (k) => Object.prototype.hasOwnProperty.call(args, k) && args[k] !== undefined
+        const hasSeq = has('seq'), hasSeqs = has('seqs'), hasGroup = has('group'), hasCursor = has('cursor'), hasMaxChars = has('maxChars')
+        const sid = sanitizeSid(String(args?.sid || sidFromExec(exec) || '').replace(/^session-?/i, ''))
+        if (!sid || sid === 'unknown') return { ok: false, error: 'no-session-scope' }
+        if (hasSeq) {
+          if (hasSeqs || hasGroup || hasCursor) return { ok: false, error: 'bad-arguments' }
+          return readRawEntry(rawDir, sid, args.seq, args.maxChars)
+        }
+        if (hasSeqs === hasGroup) return { ok: false, error: 'bad-arguments' } // exactly one of seqs/group
+        if (hasMaxChars) return { ok: false, error: 'bad-arguments' }
+        const Tg = await import('./tgroup.mjs')
+        const Rt = await import('./tgroup-runtime.mjs')
+        let seqs = null, g = null
+        if (hasGroup) {
+          if (typeof args.group !== 'string' || !/^tg1-[0-9a-f]{16}$/.test(args.group)) return { ok: false, error: 'bad-group' }
+          let lastFoldFull = ''
+          try {
+            const fp = join(lastFoldDir, sanitizeSid(sid) + '.json')
+            const lf = JSON.parse(readFileSync(fp, 'utf8'))
+            lastFoldFull = typeof lf?.full === 'string' ? lf.full : ''
+          } catch { lastFoldFull = '' }
+          const entry = Rt.readTgroupIndex(indexDir, sid, args.group, { lastFoldFull })
+          if (!entry.ok) return { ok: false, error: entry.error || 'group-index-invalid' }
+          g = entry.g
+          seqs = entry.raw.slice()
+        } else {
+          const a = args.seqs
+          if (!Array.isArray(a) || a.length < 1 || a.length > Tg.MULTI_MAX_SEQS_ARG) return { ok: false, error: 'bad-arguments' }
+          const set = new Set()
+          for (const v of a) {
+            if (!Number.isSafeInteger(v) || v < 0) return { ok: false, error: 'bad-arguments' }
+            if (set.has(v)) return { ok: false, error: 'bad-arguments' }
+            set.add(v)
+          }
+          seqs = [...set].sort((x, y) => x - y)
+        }
+        if (hasCursor && (typeof args.cursor !== 'string' || !args.cursor || args.cursor.length > Tg.CURSOR_MAX_LEN)) return { ok: false, error: 'bad-cursor' }
+        if (hasCursor) {
+          // Validate cursor binding (sid + selector) before touching raw/membership so a cursor
+          // from another session/selector is deterministically bad-cursor, never a partial read.
+          const dec = Tg.decodeMultiCursor(args.cursor, { sid, seqs, g: g ?? null })
+          if (!dec?.ok) return { ok: false, error: 'bad-cursor' }
+        }
+        const raw = Rt.loadRawRows(rawDir, sid)
+        if (!raw.ok) return { ok: false, error: raw.error === 'no-raw-file' ? 'group-membership-unavailable' : 'raw-invalid' }
+        const members = []
+        for (const seq of seqs) {
+          const rec = raw.bySeq.get(seq)
+          if (!rec) return { ok: false, error: 'group-membership-unavailable' }
+          if (!Rt.isRawToolMessage(rec.msg)) return { ok: false, error: 'raw-not-tool' }
+          const text = rawMessageText(rec.msg)
+          if (typeof text !== 'string' || text.length > Tg.MEMBER_MAX_CHARS) return { ok: false, error: 'member-too-large' }
+          members.push({ seq, text })
+        }
+        const pg = Tg.paginateTgroupMembers({ sid, seqs, g: g ?? null, members, ...(hasCursor ? { cursor: args.cursor } : {}) })
+        if (!pg?.ok) return { ok: false, error: pg?.error || 'pagination-failed' }
+        return {
+          ok: true, mode: hasGroup ? 'group' : 'seqs', sid, group: g,
+          members: pg.members, pageChars: pg.chars, nextCursor: pg.nextCursor ?? null,
+          complete: pg.complete === true, totalMembers: pg.totalMembers ?? seqs.length,
+        }
+      } catch { return { ok: false, error: 'expand-failed' } }
     },
   }
 }
@@ -2369,7 +2705,7 @@ export default {
     //   每次触发现读 control.json，改档无需重启（生效值的时点在这里无法断言 gate，故不谎报 ON/OFF）。
     console.log(`[CONTEXTinjector] fold timing(#6): turn-end(唯一后台折叠触发点，缺省 ON) + pre-step(仅 join，超时 ${FOLD_JOIN_TIMEOUT_MS}ms) | env DSH_CONTEXTINJECTOR_FOLD_AT_TURN_END=${FOLD_AT_TURN_END_ENV ?? '-'} / DSH_CONTEXTINJECTOR_FOLD_JOIN_MS=${process.env.DSH_CONTEXTINJECTOR_FOLD_JOIN_MS ?? '-'} | control.foldAtTurnEnd=false / env=0 ⇒ 不折（应急闸） | control.foldJoinTimeoutMs 热读`)
     const ctrl0 = readControl()
-    console.log(`[CONTEXTinjector] condense modes: off|single|double; env=${ENV_MODE || '-'} (v1.9: no global default — sessionModes authoritative; control-gated sessions without a mode do NOT fold); minBytes=${LOSSY_MIN_BYTES}(default; control.condenseMinBytes overrides live); rawDir=${RAW_DIR}`)
+    console.log(`[CONTEXTinjector] condense modes removed (v1.10.80): legacy single/double/env/sessionModes are ignored; whitelist eligibility alone gates lossless tool-fold; rawDir=${RAW_DIR}`)
     // v1.8 浓缩模型通道自检（软取，不影响装载）：无 llm 服务时 single/double 自动回退无损折叠
     const forced0 = ctrl0?.condenseProvider && ctrl0?.condenseModel ? `${ctrl0.condenseProvider}/${ctrl0.condenseModel}` : '-'
     const logCondenseModel = (llmNow) => {
@@ -2453,7 +2789,26 @@ export default {
 
       // —— round 边界（或回归模式闭合前缀）：把已闭合前缀折叠为转录消息 ——
       const nodes = [...surface.nodes] // surface.nodes = seq 列表
-      const entries = nodes.map((seq) => ({ seq, msg: session.deriveEventMessage(evAt(session, seq)) }))
+      const entries = nodes.map((seq) => {
+        const rawEvent = evAt(session, seq)
+        let msg = session.deriveEventMessage(rawEvent)
+        // v1.10.81：真实宿主 deriveEventMessage 对空 content 的 system/developer/assistant
+        // 返回 null（dsh-session/src/surface.ts:135-142），但该节点仍占 surface 位置。
+        // 若不保留分类哨兵，shadowedSeqs 会漏掉中间 seq，整段 replace 被 preflight 拒绝
+        // （2b68a121 真实空 system-prompt retire 的根因）。这里仅当原始消息本身严格为空时
+        // 使用原始消息作哨兵：不冒充派生模型消息，转录不产行；system/developer 仍过屏障。
+        if (msg === null || msg === undefined) {
+          const rawMsg = rawEvent?.data?.message
+          const expectedRole = rawEvent?.type === 'system/message' ? 'system'
+            : (rawEvent?.type === 'developer/message' ? 'developer'
+              : (rawEvent?.type === 'assistant/message' ? 'assistant' : null))
+          if (expectedRole && rawMsg && typeof rawMsg === 'object' && rawMsg.role === expectedRole
+            && Array.isArray(rawMsg.content) && rawMsg.content.length === 0) {
+            msg = rawMsg
+          }
+        }
+        return { seq, msg: msg ?? null }
+      })
       // 【v1.10.17】中止一轮会留下"悬空 tool-call"（call 在 surface、结果永不到来）。旧行为把它当未闭合
       //   ⇒ 该轮及其后所有内容都进不了遮蔽集 ⇒ **整个会话的折叠冻结**（真机复现 + abort-turn.test 第 3 例：
       //   用户报"终止过 AI 输出，再发消息，这一轮的大段输出也不压缩了"）。
@@ -2479,8 +2834,9 @@ export default {
       // v1.10.77：单段模式必须把旧自身转录节点一并替换；否则旧段留在 surface，
       // 新转录又包含旧全文 ⇒ 同一份历史在真实请求里出现两遍（segments=true 迁移后首折即可复现）。
       // keepInject 的分段保留布局只用于多段/standalone；单段改为整段合并。
-      const segmentsOn = !!(ctrl && ctrl.segments === true)
-      const preserveInjectLayout = segmentsOn || ctrl?.standalone === true
+      const segmentsConfigured = !!(ctrl && ctrl.segments === true)
+      let segmentsOn = segmentsConfigured
+      let preserveInjectLayout = segmentsConfigured || ctrl?.standalone === true
       const injTest = ki ? isDshInjected : isInjectedUser
       while (end >= 0 && injTest(entries[end].msg)) end -= 1
       if (end < 0) return { folded: false, reason: 'tail-injected' }
@@ -2526,16 +2882,35 @@ export default {
         if (leadCut > end) return { folded: false, reason: 'sealed-tail' } // 边界之后还没有可折的闭合前缀
       }
 
-      // v1.10.77：若折叠区间跨过 mid-surface 的 system/message（如动态 team/tool 指令），
-      // 单段 replace 无法只遮蔽其两侧而保留它。宁可本轮不折，也不把 system 指令静默删掉，
-      // 更不能把它从 shadowedSeqs 过滤后留下不连续跨度（旧故障即此，summary 先落盘 → 会话不可加载）。
-      const systemBarrier = entries.slice(leadCut, end + 1).find((e) => e.msg !== null && isNonTranscriptNode(e.msg))
-      if (systemBarrier) {
-        try { log('fold-skip', { trigger, step: stepNo, turn, sid, reason: 'system-in-span', seq: systemBarrier.seq }) } catch { /* ignore */ }
-        console.log(`[contextinjector] fold-skip trigger=${trigger} step=${stepNo} sid=${sid} reason=non-transcript-in-span seq=${systemBarrier.seq} role=${systemBarrier.msg?.role ?? '?'}（system/developer 节点位于替换跨度内，安全拒折）`)
-        return { folded: false, reason: 'system-in-span' }
+      // v1.10.78：旧多段布局（多个自身 checkpoint 与从未被转录的原始消息交错）不能在新
+      // segments=false 配置下直接整段重写：那样 shadowed 含旧原始消息，而增量只收 seq>foldSeq，
+      // 会被下面的 fresh-baseline-uncovered 永久拒折（e6e5bad9/c11f1a4a/bce62ab9 实测）。
+      // 无法证明整份旧原料已并入基线时，保持旧版增量分段语义：旧段与原始间隙原样不动，
+      // 只把最后一条自身/注入边界之后的新增消息折成一个新的增量 checkpoint。不丢内容、不重复。
+      let legacySegmented = false
+      if (!segmentsOn && !preserveInjectLayout && foldText !== '' && !freshVol && st.legacyDedupe !== true) {
+        const candidates = entries.slice(leadCut, end + 1)
+        const ownCount = candidates.filter((e) => e.msg && isOwnTranscript(e.msg)).length
+        const uncovered = candidates.find((e) => e.msg && e.seq <= foldSeq && !isOwnTranscript(e.msg) && !isDshInjected(e.msg))
+        if (ownCount > 1 && uncovered) {
+          legacySegmented = true
+          segmentsOn = true
+          preserveInjectLayout = true
+          try { log('fold-legacy-segments', { sid, trigger, step: stepNo, turn, ownCount, uncoveredSeq: uncovered.seq }) } catch { /* ignore */ }
+          console.log(`[contextinjector] fold-legacy-segments trigger=${trigger} step=${stepNo} sid=${sid} own=${ownCount} uncoveredSeq=${uncovered.seq}（旧多段布局+原始间隙 ⇒ 保持增量分段，不整段重写）`)
+        }
       }
-      let shadowed = entries.slice(leadCut, end + 1).filter((e) => e.msg !== null && !isSystemNode(e.msg))
+      // v1.10.81：任何仍无法解释的 null-entry 落在替换跨度内 ⇒ 拒绝折叠；绝不让
+      // 空节点被 filter 掉造成 shadowedSeqs/实际 span 缺口（68bca334 的教训）。
+      const nullInSpan = entries.slice(leadCut, end + 1).find((e) => e.msg === null)
+      if (nullInSpan) {
+        try { log('fold-skip', { trigger, step: stepNo, turn, sid, reason: 'non-derived-surface-node', seq: nullInSpan.seq }) } catch { /* ignore */ }
+        console.log(`[contextinjector] fold-skip trigger=${trigger} step=${stepNo} sid=${sid} reason=non-derived-surface-node seq=${nullInSpan.seq}（无法派生的空 surface 节点位于跨度内，安全拒折）`)
+        return { folded: false, reason: 'non-derived-surface-node', seq: nullInSpan.seq }
+      }
+      // v1.10.79：结构化 system-prompt delta 允许随跨度完整覆盖（不能在过滤后留下 seq 缺口；
+      // 68bca334 的坏 summary 正是过滤 system 节点却仍用首尾构造 replace 跨度）。
+      let shadowed = entries.slice(leadCut, end + 1).filter((e) => e.msg !== null && (!isSystemNode(e.msg) || isSystemPromptDelta(e.msg) || isEmptySystemPromptRetire(e.msg)))
       // 轮号状态必须在 head 转录**之前**建立：head（首轮 user）先占 [ROUND] 1，增量行随后续号。
       // 【v1.10.75】新卷的 n = 继承来的 foldRound（封存时的最后轮号）⇒ 首条新行 = foldRound+1，不重头从 1。
       const roundState = { n: foldRound }
@@ -2554,7 +2929,7 @@ export default {
         //   补录会把它再抄一遍（并且 head 的 tail 切法会把宿主检查点圈进遮蔽区）。
         const ht = freshVol
           ? { head: [], tail: shadowed, hadInject: false, rows: [] }
-          : foldHeadTranscript(shadowed, foldText !== '', roundState, { structured: ctrl?.toolfoldStructured === true, calls: callsIdx, rawPtrMinBytes: rawPtrMinBytesOf(ctrl) })
+          : foldHeadTranscript(shadowed, foldText !== '', roundState, { structured: ctrl?.toolfoldStructured === true, calls: callsIdx, rawPtrMinBytes: rawPtrMinBytesOf(ctrl), budgetPointers: transcriptBudgetBytesOf(ctrl) > 0 })
         headRows = ht.rows
         headSeqs = ht.head.map((e) => e.seq)
         headEntries = ht.head
@@ -2600,6 +2975,30 @@ export default {
         for (let i = 0; i < shadowed.length; i++) if (shadowed[i].msg && isOwnTranscript(shadowed[i].msg)) lastOwnIdx = i
         incremental = shadowed.slice(lastOwnIdx + 1) // 只覆盖"最后一个段节点之后"：既有段全部留在表面
       }
+      // v1.10.77：若实际替换区间跨过 mid-surface 的 system/message 或普通 developer 指令，
+      // 不能过滤成不连续跨度（68bca334 故障），也不能静默删掉指令，故安全拒折。
+      // v1.10.78：仅对严格白名单的 tool-registry 纯工具块节点豁免（walk through，但仍在 span 内）；
+      // 检查范围只看真正会被 replace 的区间，避免旧段/保留前缀里的节点误阻断增量段。
+      let barrierEntries
+      if (segmentsOn && incremental.length > 0) {
+        const firstSeq = incremental[0].seq
+        const lastSeq = incremental[incremental.length - 1].seq
+        const a = entries.findIndex((e) => e.seq === firstSeq)
+        let b = -1
+        for (let i = entries.length - 1; i >= 0; i--) if (entries[i].seq === lastSeq) { b = i; break }
+        barrierEntries = a >= 0 && b >= a ? entries.slice(a, b + 1) : []
+      } else {
+        barrierEntries = entries.slice(leadCut, end + 1)
+      }
+      const systemBarrier = barrierEntries.find((e) => e.msg !== null && isNonTranscriptNode(e.msg)
+        && !(isToolRegistryUpdate(e.msg) && toolRegistryHeaderSafe(session, e.seq))
+        && !(isSystemPromptDelta(e.msg) && e.seq !== Number(surface?.nodes?.[0]))
+        && !isEmptySystemPromptRetire(e.msg))
+      if (systemBarrier) {
+        try { log('fold-skip', { trigger, step: stepNo, turn, sid, reason: 'system-in-span', seq: systemBarrier.seq }) } catch { /* ignore */ }
+        console.log(`[contextinjector] fold-skip trigger=${trigger} step=${stepNo} sid=${sid} reason=non-transcript-in-span seq=${systemBarrier.seq} role=${systemBarrier.msg?.role ?? '?'}（不可折叠的 system/developer 节点位于替换跨度内，安全拒折）`)
+        return { folded: false, reason: 'system-in-span' }
+      }
       if (shadowed.length === 0 || incremental.length === 0) return { folded: false, reason: 'no-increment' }
       // 【v1.10.38 · 微折门槛】新原料不足门槛就留给后续轮，不提交检查点。
       //   放在转录/浓缩之前：小轮不花模型调用，也不在聊天区新增/更新「上下文已压缩」标记。
@@ -2623,7 +3022,7 @@ export default {
         }
       } catch { /* 守卫失败不阻断主链 */ }
 
-      const newRows = transcribeIncremental(incremental.map((e) => e.msg), roundState, { structured: ctrl?.toolfoldStructured === true, calls: callsIdx, seqOf: seqMapOf(incremental), rawPtrMinBytes: rawPtrMinBytesOf(ctrl) })
+      const newRows = transcribeIncremental(incremental.map((e) => e.msg), roundState, { structured: ctrl?.toolfoldStructured === true, calls: callsIdx, seqOf: seqMapOf(incremental), rawPtrMinBytes: rawPtrMinBytesOf(ctrl), budgetPointers: transcriptBudgetBytesOf(ctrl) > 0 })
       if (newRows.length === 0) return { folded: false, reason: 'no-rows' }
       // 【覆盖守卫 · 漂移 #11 的教训】增量里每一个工具结果消息都必须在转录里留下一行 [T]。
       //   少一行 ⇒ 某一类节点被整类跳过（形状漂移的典型症状，真机表现为 205 节点折成 0 行工具记录）。
@@ -2637,15 +3036,9 @@ export default {
           return { folded: false, reason: 'tool-coverage', wantTool, gotTool }
         }
       }
-      // condense 档：mode=off|single|double。只对增量内新 [A] 浓缩（[U]/[T]/[ROUND] 不动），
-      // 失败回退无损。旧 transcript 绝不回写：condense 只作用于本次增量。
-      const mode = condenseMode(gate, ctrl, sid)
-      if (mode === null) {
-        // v1.9：全局默认档已废止——control 门控会话未设本会话档（sessionModes）⇒ 不折叠。
-        // 经 composer 选档（off/single/double）后才会折叠；none = 移出白名单并清档。
-        console.log(`[contextinjector] no-mode skip trigger=${trigger} step=${stepNo} turn=${turn} sid=${sid} (whitelisted but no per-session mode; no global default)`)
-        return { folded: false, reason: 'no-mode' }
-      }
+      // v1.10.80：single/double [A] 明文压缩已移除。折叠资格只由 gateFor（enabled+白名单/env/test，
+      // 子代理排除）决定，不再依赖 sessionModes；历史档位/环境变量不会触发模型调用。
+      const mode = 'off' // 历史 last-fold 字段兼容：off 表示启用折叠且不做 [A] 压缩
       let stat = null
       let finalRows = newRows
       let condenseRoute = null // v1.8：本次折叠实际使用的浓缩模型路由（记入 last-fold 供核验）
@@ -2657,67 +3050,6 @@ export default {
       // 同理：last-fold 在 if 块之外写，实际发出的 max_tokens 必须先落到函数级变量。
       let mtSent = 0
       let downgrades = 0 // 档位被拒后重试成功的次数（过程，不是错误）
-      if (mode !== 'off') {
-        // 【v1.10.19 · P3 修复】在**最早的时刻**固化 llm 句柄（此刻 ctx 一定还活着：本函数由 turn/end
-        //   handler 起头，handler 返回后作用域才可能被回收）。后台折叠跑到一半时请求作用域可能已被
-        //   回收 ⇒ 每次重新 llmOf(ctx) 会越跑越取不到服务（实证：double 每条 [A] 的第 2 次调用 12/12 失败，
-        //   而第 1 次成功；调用越慢失败率越高）。固化后随 ioc 一路带下去，不再随作用域回收而丢失。
-        const llmFixed = llmOf(ctx)
-        // v1.8：浓缩模型路由在折叠点解析（跟随会话当前模型，或 env/control 显式指定）
-        const route = await resolveCondenseRoute(ctx, session, ctrl, llmFixed)
-        condenseRoute = route ? { provider: route.provider, model: route.model, via: route.via } : null
-        if (!condenseRoute) condenseErr = 'no condense route (llm service absent / no session model / empty registry)'
-        const ioc = { ctx, route, llm: llmFixed, errs: [], fb: {}, kd: [], aux: { calls: 0, in: 0, cacheRead: 0, out: 0 }, mtSeen: 0, sessionId: sid, fallbackRoutes: auxFallbackRoutes(ctrl || {}) } // v1.9 errs / v1.10.19 fb=回退原因分型 / v1.10.21 kd=K 通道归因 / v1.10.23 aux=辅助调用真实用量 / v1.10.60 sessionId=辅助调用会话身份
-        // #7 maxtokens：control.condenseMaxTokens（int）或 env 覆盖；无则内置 LOSSY_MAX_TOKENS(2048)
-        //   实际每次调用还会按输入长度自适应收敛（effectiveMaxTokens），此处是**上限**。
-        // #7 maxtokens **上限**：control.condenseMaxTokens（int）或 env 覆盖；无则内置 LOSSY_MAX_TOKENS(2048)。
-        //   每次调用再按输入长度自适应收敛（effectiveMaxTokens）；此处只定天花板。
-        const ctlMT = ctrl && typeof ctrl.condenseMaxTokens === 'number' ? Math.max(64, Math.floor(ctrl.condenseMaxTokens)) : NaN
-        ioc.maxTokens = Number.isFinite(ctlMT) ? ctlMT : LOSSY_MAX_TOKENS
-        // 显式设了天花板就按天花板发：max_tokens 是上限不是计费，压低只会让思考型和正文抢额度。
-        ioc.maxTokensExplicit = Number.isFinite(ctlMT)
-        // 【v1.10.20 · 经济性 P0】浓缩调用的推理档位：control.condenseReasoningEffort（string，需为
-        //   '' | off | low | high | max）或 env DSH_CONTEXTINJECTOR_LOSSY_EFFORT 覆盖；缺省 'off'。
-        //   事故说明见 LOSSY_EFFORT 定义处：不关思维链时，推理 token 吃满整个输出额度 ⇒ 正文 0 字、
-        //   finish=max-tokens ⇒ 整条 [A] 判失败并无损回退，输入与输出 token **全额付费却零压缩收益**。
-        //   非法值不写入（回落 effortOf 的缺省），避免把控制端的手误变成一次线上行为变更。
-        const ctlEff = ctrl && typeof ctrl.condenseReasoningEffort === 'string'
-          ? ctrl.condenseReasoningEffort.trim().toLowerCase() : null
-        // '' 是合法值(=完全不传该字段)，此前用真值判断把它当"没设置"，控制端无法表达默认思考档。
-        if (ctlEff !== null && LOSSY_EFFORTS.has(ctlEff)) ioc.reasoningEffort = ctlEff
-        // 硬预算（v1.10.3）：墙钟 + 调用次数。次数上限对 double 是**隐性减半**（每条 [A] 要两次调用），
-        //   实证报告 P4 记录在案；这里把生效值记进 ioc，供日志/last-fold 如实展示。
-        ioc.maxCalls = Number.isFinite(ctrl?.condenseMaxCallsPerFold) ? Math.max(0, Math.floor(ctrl.condenseMaxCallsPerFold)) : undefined
-        ioc.budgetMs = Number.isFinite(ctrl?.condenseBudgetMs) ? Math.max(0, Math.floor(ctrl.condenseBudgetMs)) : undefined
-        // 【取自 RCS-0.1.0 返回包】minBytes 热读：control.condenseMinBytes 覆盖内置 240（缺省不变）
-        const ctlMB = ctrl && typeof ctrl.condenseMinBytes === 'number' ? Math.max(0, Math.floor(ctrl.condenseMinBytes)) : NaN
-        if (Number.isFinite(ctlMB)) ioc.minBytes = ctlMB
-        // 【v1.10.23 · 经济性准入】回本视界（回合）：control.condensePaybackTurns 覆盖内置 8；0=关闭回本闸。
-        const ctlPB = ctrl && typeof ctrl.condensePaybackTurns === 'number' ? Math.max(0, Math.floor(ctrl.condensePaybackTurns)) : NaN
-        ioc.paybackHorizon = Number.isFinite(ctlPB) ? ctlPB : PB_HORIZON
-        // 值保真闸：默认关（与 RCS 对齐），control.payloadCheck===true 时恢复严格模式
-        if (ctrl && ctrl.payloadCheck === true) ioc.payloadCheck = true
-        // #10 自定义提示词：control.prompts.single/keys（null/空=内置默认）
-        if (ctrl && ctrl.prompts && typeof ctrl.prompts === 'object') {
-          const pp = ctrl.prompts
-          if (typeof pp.single === 'string' && pp.single.trim()) ioc.condenseSys = pp.single.trim()
-          if (typeof pp.keys === 'string' && pp.keys.trim()) ioc.keysSys = pp.keys.trim()
-        }
-        const res = await applyCondense(newRows, mode, ioc)
-        finalRows = res.rows
-        stat = res.stat
-        // 实际服务的是回退路由时，记录如实指向它（面板/日志都读 condenseRoute）
-        if (ioc.fallbackRoute) condenseRoute = { provider: ioc.fallbackRoute.provider, model: ioc.fallbackRoute.model, via: 'fallback' }
-        if (!condenseErr && ioc.errs.length) condenseErr = ioc.errs.slice(0, 3).join(' | ')
-        condenseErrKind = condenseErr ? classifyCondenseError(condenseErr) : null // #9 分型
-        // 出过错但每一段都折叠成功（实测：档位被拒 → 不传档位重试 → 输出撞 max-tokens →
-        // 抢救成功，folded=1/1、fallback=0）。这不是失败，面板不能再按错误展示；
-        // 原始文本仍留在 condenseErr 里供核验。
-        condenseErrResolved = !!(condenseErr && stat && stat.folded > 0 && ((stat.fallbackReasons && stat.fallbackReasons.llmErr) || 0) === 0)
-        mtSent = ioc.mtSeen || 0
-        downgrades = ioc.downgrades || 0
-        if (stat.a > 0) console.log(`[contextinjector] condense[${mode}] trigger=${trigger} round=${roundState.n}: [A] ${stat.folded}/${stat.a} folded, ${stat.fallback} fallback${Object.keys(stat.fallbackReasons ?? {}).length ? '(' + Object.entries(stat.fallbackReasons).map(([k, v]) => k + '=' + v).join(',') + ')' : ''}, keys=${stat.keys}${stat.keysDiag ? '(' + stat.keysDiag.join('|') + ')' : ''}${stat.salvaged ? ', salvaged=' + stat.salvaged : ''}, calls=${stat.calls}/${ioc.maxCalls ?? '?'} ms=${stat.ms}${stat.budgetHit ? ' BUDGET-HIT' : ''}, ${stat.rawBytes}B->${stat.outBytes}B via=${route ? route.provider + '/' + route.model + '(' + route.via + ')' : 'none'}${condenseErr ? ' err=' + condenseErr : ''}${condenseErrKind ? ' kind=' + condenseErrKind : ''}${condenseErrResolved ? ' (recovered)' : ''}${ioc.mtSeen ? ' mt=' + ioc.mtSeen : ''}`)
-      }
       // head 行只可能在 foldText === '' 时非空（补录只做一次），且其节点 seq 更早 ⇒ 必须排在增量行**之前**；
       // 之后每次折叠都只是向后追加 ⇒ monotonic 前缀纪律不变（transcript.startsWith(foldText) 仍成立）。
       // 【v1.10.10 · standalone 独立片段（默认关闭，control.standalone === true 才启用）】
@@ -2791,9 +3123,14 @@ export default {
       const budgetUnsupported = segmentsOn || standaloneSeg
       let transcriptForCommit = transcript
       let plannedFoldText = foldText
+      // v1.10.83 [Tgroup] Phase-1: optional default-off enhancement after deterministic plan;
+      // tgroupReport/tgroupApplied stay undefined/null unless control.tgroup is present.
+      let tgroupReport = null
+      let tgroupApplied = null
       const transcriptPriorHash = hash256(foldText).slice(0, 16)
       if (budgetBytes > 0 && !budgetUnsupported) {
         const rawCache = {} // one read of raw/<sid>.jsonl per fold (planner may query 1000+ seqs)
+        const rawSeqResolver = rawBackfillResolver(RAW_DIR, sid, transcript, rawCache)
         const rawReader = (seq) => {
           const n = Number(seq)
           if (!Number.isFinite(n)) return { ok: false, error: 'bad-seq' }
@@ -2802,7 +3139,7 @@ export default {
           const hit = readRawEntry(RAW_DIR, sid, n, 20000, rawCache)
           if (!hit?.ok) return hit
           const role = rawCache.bySeq?.get(n)?.msg?.role ?? null
-          return { ...hit, role, truncated: hit.text.length > 4000 }
+          return { ...hit, role, truncated: hit.truncated === true || hit.text.length > 20000 }
         }
         const planned = planTranscriptBudget({
           text: transcript,
@@ -2810,29 +3147,83 @@ export default {
           budgetBytes,
           keepRounds: budgetKeepRounds,
           rawReader,
+          rawSeqResolver,
         })
         const r = planned?.report ?? {}
         const degradedRows = Array.isArray(r.degradedRows) ? r.degradedRows : []
-        transcriptForCommit = typeof planned?.text === 'string' ? planned.text : transcript
+        const trimmedCatalogs = Array.isArray(r.trimmedCatalogs) ? r.trimmedCatalogs : []
+        const baselineText = typeof planned?.text === 'string' ? planned.text : transcript
+        let finalText = baselineText
+        // [Tgroup] runs only when explicitly configured; any exception/failure returns baseline unchanged.
+        if (ctrl && ctrl.tgroup !== undefined && gate !== 'off') {
+          try {
+            const Rt = await import('./tgroup-runtime.mjs')
+            const tg = await Rt.runTgroupStage({
+              sid,
+              baselineText,
+              baselineReport: r,
+              budgetBytes,
+              currentRound: roundState.n,
+              keepRounds: budgetKeepRounds,
+              tgroupRaw: ctrl.tgroup,
+              sessionGate: gate,
+              rawDir: RAW_DIR,
+              route: routeFromSession(session),
+              parseTranscriptRow,
+              rawSeqResolver,
+              callModel: (a) => tgroupModelCall(ctx, a.route, { system: a.system, user: a.user, maxTokens: a.maxTokens, maxWallMs: a.maxWallMs, sessionId: a.sessionId }),
+              env: process.env.DSH_CONTEXTINJECTOR_TGROUP_KILL,
+            })
+            if (tg?.report) tgroupReport = tg.report
+            if (tg?.applied && typeof tg.text === 'string') {
+              finalText = tg.text
+              tgroupApplied = tg.group || { g: tg.report?.g ?? null }
+            }
+          } catch (err) {
+            // Enhancement-domain failures must never break the deterministic baseline commit.
+            tgroupReport = {
+              enabled: true, gate: true, status: 'fallback', reason: 'exception:' + String(err?.message ?? err).slice(0, 120),
+              baselineAfterBytes: Number.isFinite(r.afterBytes) ? r.afterBytes : Buffer.byteLength(baselineText, 'utf8'),
+              finalAfterBytes: Number.isFinite(r.afterBytes) ? r.afterBytes : Buffer.byteLength(baselineText, 'utf8'),
+              tgroupSavedBytes: 0,
+            }
+          }
+        }
+        transcriptForCommit = finalText
+        const beforeBytesFinal = r.beforeBytes ?? Buffer.byteLength(transcript, 'utf8')
+        const baselineAfterBytes = Number.isFinite(r.afterBytes) ? r.afterBytes : Buffer.byteLength(baselineText, 'utf8')
+        const finalAfterBytes = Buffer.byteLength(transcriptForCommit, 'utf8')
+        const tgSaved = Math.max(0, baselineAfterBytes - finalAfterBytes)
+        const deterministicSaved = Number.isFinite(r.savedBytes) ? r.savedBytes : Math.max(0, beforeBytesFinal - baselineAfterBytes)
+        const finalSaved = tgroupApplied ? Math.max(0, beforeBytesFinal - finalAfterBytes) : deterministicSaved
+        const finalShortfall = Math.max(0, finalAfterBytes - budgetBytes)
+        const finalTgApplied = tgroupApplied && tgSaved > 0
+        const finalStatus = finalAfterBytes <= budgetBytes
+          ? 'met'
+          : ((degradedRows.length || trimmedCatalogs.length || finalTgApplied) ? 'safe-partial' : 'blocked-over-budget')
         // 不再独立 plan(foldText)：safe-partial 下它与整份 transcript 的候选集合可能不同。
         // drift 改用上次成功提交的精确 hash（见下方 foldTextHash 分支）。
         transcriptBudget = {
-          status: r.status ?? 'safe-partial',
+          status: finalStatus,
           budgetBytes,
           keepRounds: budgetKeepRounds,
-          beforeBytes: r.beforeBytes ?? Buffer.byteLength(transcript, 'utf8'),
-          afterBytes: r.afterBytes ?? Buffer.byteLength(transcriptForCommit, 'utf8'),
-          savedBytes: r.savedBytes ?? 0,
-          shortfall: r.shortfall ?? 0,
+          beforeBytes: beforeBytesFinal,
+          afterBytes: finalAfterBytes,
+          savedBytes: finalSaved,
+          shortfall: finalShortfall,
           priorTextHash: transcriptPriorHash,
           committedHash: hash256(transcriptForCommit).slice(0, 16),
           degradedRows,
           degraded: degradedRows.length,
+          trimmedCatalogs,
+          trimmed: trimmedCatalogs.length,
           blocked: Array.isArray(r.blocked) ? r.blocked.slice(0, 200) : [],
           blockedCounts: r.blockedCounts ?? {},
-          monotonic: r.monotonic ?? (degradedRows.length ? 'controlled-rewrite' : 'unchanged'),
+          monotonic: finalTgApplied ? 'controlled-rewrite' : (r.monotonic ?? (degradedRows.length ? 'controlled-rewrite' : 'unchanged')),
+          ...(tgroupApplied ? { deterministicSavedBytes: deterministicSaved, tgroupSavedBytes: tgSaved } : {}),
+          ...(tgroupReport ? { tgroup: tgroupReport } : {}),
         }
-        console.log(`[contextinjector] transcript-budget status=${transcriptBudget.status} budget=${budgetBytes}B before=${transcriptBudget.beforeBytes}B after=${transcriptBudget.afterBytes}B saved=${transcriptBudget.savedBytes}B degraded=${degradedRows.length} shortfall=${transcriptBudget.shortfall}B monotonic=${transcriptBudget.monotonic}`)
+        console.log(`[contextinjector] transcript-budget status=${transcriptBudget.status} budget=${budgetBytes}B before=${transcriptBudget.beforeBytes}B after=${transcriptBudget.afterBytes}B saved=${transcriptBudget.savedBytes}B degraded=${degradedRows.length} trimmedCatalogs=${trimmedCatalogs.length} shortfall=${transcriptBudget.shortfall}B monotonic=${transcriptBudget.monotonic}${tgroupReport ? ' tgroup=' + String(tgroupReport.status) + ':' + String(tgroupReport.reason || '') : ''}`)
       } else if (budgetBytes > 0 && budgetUnsupported) {
         transcriptBudget = {
           status: 'disabled', budgetBytes, keepRounds: budgetKeepRounds,
@@ -3077,7 +3468,17 @@ try {
           tailPreview: transcriptForCommit.slice(-300), // 尾部增量预览：用于确认折叠持续更新到最新轮
           afterNodes: after, // 折叠后请求的消息结构（role/src/bytes/hash）——核验"该看的在、不该看的无"
           full: transcriptForCommit, // 转录全文（供面板结构化渲染；单条消息量级小）
+          ...(tgroupReport ? { tgroup: tgroupReport } : {}),
         })
+        // Derived [Tgroup] group index: written only after the checkpoint and last-fold are durably
+        // updated. It is a lookup helper, never authority; readers verify against last-fold.full.
+        if (tgroupApplied && tgroupApplied.line) {
+          try {
+            const Rt = await import('./tgroup-runtime.mjs')
+            const wr = Rt.writeTgroupIndex(TGROUP_INDEX_DIR, sid, tgroupApplied)
+            if (!wr?.ok) console.error('[contextinjector] tgroup-index write failed:', wr?.error ?? 'unknown')
+          } catch (err) { console.error('[contextinjector] tgroup-index write failed:', err?.message ?? err) }
+        }
         // #5 压缩器IO比（2026-09-10 口径重写）：折叠成功后记一笔 inBytes/outBytes/ratio（不再传 S）。
         try {
           ivrRecord(STATE_DIR, sid, {
@@ -3191,7 +3592,7 @@ try {
         } else {
           const sid = sessionIdOf(session)
           const ctrl = readControl()
-          const gate = gateFor(sid, ctrl, session).gate
+      const gate = gateFor(sid, ctrl, session, ctx).gate
           // 轮级诊断（claimed>0 每轮一条）：web 终端可见 —— 用于定位 pre-step 是否到达 / sid 与白名单是否匹配
           if (claimed > 0) console.log(`[contextinjector] round step=${stepNo} turn=${turn} sid=${sid} gate=${gate} enabled=${ctrl?.enabled === true} whitelist=${JSON.stringify(ctrl?.sessions ?? [])}`)
           if (gate !== 'off') {
@@ -3354,6 +3755,22 @@ try {
     })
     // 供 foldBody 在提交前复查（登记时查一次、提交前再查一次，两道）
     const isCompacting = (sid) => !!sid && _compacting.has(sid)
+    // v1.10.81：子代理 turn/end 已落盘但宿主随后很快 detach；除了 400ms 后台定时器兜底，
+    // 还登记一次 pending，让宿主结算时 awaited 的 session/flush 在仍 attached 时优先提交。
+    const _pendingFlushFold = new Map() // sid -> scheduleFold args
+    // 仅用于 turn/end 兜底定时器：若 ctx.sessions 可用，确认原 Session 仍是 store 的活对象；
+    // detached/replaced 时不进入 foldAttempt（避免必然的 append 拒绝日志）。服务不可得时不拦（兼容假宿主）。
+    const sessionsService = () => {
+      let svc = null
+      try { if (typeof ctx?.get === 'function') svc = ctx.get('sessions') } catch { svc = null }
+      if (!svc) { try { svc = ctx?.sessions ?? null } catch { svc = null } }
+      return svc && typeof svc.get === 'function' ? svc : null
+    }
+    const sessionStillAttached = (sid, session) => {
+      const svc = sessionsService()
+      if (!svc) return true // 兼容不提供 sessions 服务的假宿主/旧宿主；不因此拦折
+      try { return svc.get(sid) === session } catch { return true }
+    }
     ctx.on('session/event', (a, b) => {
       try {
         const ev = (b && typeof b === 'object' && typeof b.type === 'string') ? b
@@ -3365,23 +3782,65 @@ try {
         const surface = session?.surface ?? session?.deriveSurface?.() ?? null
         if (!session || !surface) { logFoldSkip('turn-end', 'no-session-or-surface', session ? sessionIdOf(session) : null); return }
         const sid = sessionIdOf(session)
+        const endedTurn = Number.isFinite(Number(ev?.data?.turn)) ? Number(ev.data.turn) : 0
         const ctrl = readControl()
         if (!foldAtTurnEndOn(ctrl)) { logFoldSkip('turn-end', 'switch-off', sid); return }
-        const gate = gateFor(sid, ctrl, session).gate
+      const gate = gateFor(sid, ctrl, session, ctx).gate
         if (!foldGateOpen(ctrl, gate)) { logFoldSkip('turn-end', 'gate-' + gate, sid); return }
         if (!hasFoldCandidate(session, surface, sid)) { logFoldSkip('turn-end', 'no-candidate', sid); return }
+        if (isSubagentSession(session) && sessionsService()) {
+          // 宿主 finalize 的 awaited flush（正常结算/显式 stop）优先；400ms 定时器仅作仍 attached 时的兜底。
+          _pendingFlushFold.set(sid, { session, surface, sid, ctrl, gate, stepNo: 0, turn: endedTurn, claimed: 0, trigger: 'turn-end' })
+        }
         const prev = _turnEndTimers.get(sid)
         if (prev) clearTimeout(prev)
         const timer = setTimeout(() => {
           _turnEndTimers.delete(sid)
           try {
+            const pending = _pendingFlushFold.get(sid)
+            if (pending && pending.session === session) _pendingFlushFold.delete(sid) // 定时器接手后 flush 不再重复折
+            if (!sessionStillAttached(sid, session)) { logFoldSkip('turn-end', 'detached-or-replaced', sid); return }
             void scheduleFold({ session, surface, sid, ctrl, gate, stepNo: 0, turn: ev?.data?.turn ?? 0, claimed: 0, trigger: 'turn-end' })
           } catch (err) { console.error('[contextinjector] turn-end schedule failed:', err?.message ?? err) }
         }, 400)
         _turnEndTimers.set(sid, timer)
       } catch (err) { console.error('[contextinjector] turn-end hook failed:', err?.message ?? err) }
     })
+    // 宿主 subagent finalize 在 dispose/detach 前 await sessions.flush(session)。
+    // 仅处理刚登记的子代理 pending turn；主会话的 flush 不触发任何折叠。
+    ctx.on('session/flush', async (session) => {
+      try {
+        // 【v1.10.82】session/flush 是宿主通用持久性屏障，不只由 subagent finalize 触发：
+        //   dsh-session-projection-cache 在自己的 session/event(turn/end) 回调里同步调用
+        //   ctx.sessions.flush(session)，此时外层 Session.commit 仍处于 entry.appending=true。
+        //   RCS 的 session/event 已登记 pending 后，这里的旧实现会同步清 pending/清 timer 并
+        //   立即 scheduleFold→append(compaction/start)，被宿主 publicationEntry 以
+        //   `cannot reenter while another append is being published` 拒绝，且 pending 已丢。
+        //   先让出一个微任务再读取/认领 pending：外层同步发布必定结束，appending 已复位；
+        //   宿主 await 本回调，因此 finalize 仍会等到四事件提交后才继续 detach。
+        //   微任务先于 400ms 定时器执行，且认领发生在让出之后 ⇒ 两种监听器注册顺序、
+        //   并发的多次 flush 都只会有一个认领者（sessionStillAttached 在让出后再查）。
+        await Promise.resolve()
+        const sid = sessionIdOf(session)
+        const pending = _pendingFlushFold.get(sid)
+        if (!pending || pending.session !== session) {
+          // 【v1.10.83 · Tgroup await 并发】Tgroup 的模型调用可让 fold 在基准结果后 await
+          //   几十秒。第一次 flush（projection-cache 同步触发）可能已认领 pending 并启动在飞折叠；
+          //   随后 manager finalize 的 flush 读到无 pending 就提前返回，宿主会 detach 掉 session，
+          //   折叠回来提交时被拒绝。无 pending 但同 sid 仍有在飞 fold 时必须等它（退款/回退也算 done），
+          //   让 finalize 的 awaited flush 一直保持 attached 到提交/回退完成。
+          const inflight = foldInFlight.get(sid)
+          if (inflight) { try { await inflight } catch { /* ignore */ } }
+          return
+        }
+        _pendingFlushFold.delete(sid)
+        const timer = _turnEndTimers.get(sid)
+        if (timer) { clearTimeout(timer); _turnEndTimers.delete(sid) }
+        if (!sessionStillAttached(sid, session)) { logFoldSkip('session-flush', 'detached-or-replaced', sid); return }
+        await scheduleFold(pending)
+      } catch (err) { console.error('[contextinjector] session-flush fold failed:', err?.message ?? err) }
+    })
   },
 }
 // 测试/诊断句柄（named export 不影响 cordis 按 default 加载插件）
-export { writeFoldIndex, condenseMode, perSessionMode, condenseText, callIndexFromEvents, isToolResultMsg, toolResultCallId, toolVerdictTag, boundedPreview, rawPtrMinBytesOf, extractKeys, applyCondense, guardText, restoreText, verifyAgainstSource, occursWhole, rawAppend, sanitizeSid, llmOf, resolveCondenseRoute, llmText, minBytesOf, keepInjectOn, isDshInjected, isInjectedUser, foldAtTurnEndOn, foldGateOpen, foldJoinTimeoutMs, foldMinShadowBytesOf, nativeCompactionResetOn, transcribeIncremental, enterFoldInflight, exitFoldInflight, foldInflightFile, paybackOf, paybackMeasured, messageBytes, blockTextOf, seedFoldState }
+export { writeFoldIndex, condenseMode, perSessionMode, condenseText, callIndexFromEvents, isToolResultMsg, toolResultCallId, toolVerdictTag, boundedPreview, rawPtrMinBytesOf, extractKeys, applyCondense, guardText, restoreText, verifyAgainstSource, occursWhole, rawAppend, sanitizeSid, llmOf, resolveCondenseRoute, llmText, tgroupModelCall, minBytesOf, keepInjectOn, isDshInjected, isInjectedUser, foldAtTurnEndOn, foldGateOpen, foldJoinTimeoutMs, foldMinShadowBytesOf, nativeCompactionResetOn, transcribeIncremental, enterFoldInflight, exitFoldInflight, foldInflightFile, paybackOf, paybackMeasured, messageBytes, blockTextOf, seedFoldState, isSystemPromptDelta, isEmptySystemPromptRetire, rawBackfillResolver }

@@ -5,6 +5,10 @@ import { parseRow } from '../toolfold/toolfold.mjs'
 
 export const PAYLOAD_FIELDS = Object.freeze(['head', 'tail', 'out', 'matches', 'outline'])
 export const PRESERVED_FIELDS = Object.freeze(['cmd', 'raw', 'call', 'ref', 'tee', 'trunc', 'size', 'lines', 'sha8', 'chars', 'chars_out', 'exit', 'out_n', 'count', 'del', 'ins', 'cd', 'cwd', 'state', 'ok', 'job_id', 'err', 'pattern', 'cold', 'cold_sha8', 'keep_tokens'])
+// Budget verification reads at most one raw tool result of this size. readRawEntry in the
+// injector already caps a single expand at 20k chars; keeping the cap consistent lets the
+// planner verify medium-sized [T] rows without exposing unbounded raw text or memory.
+export const RAW_VERIFY_MAX_CHARS = 20000
 const KEEP_SET = new Set(PRESERVED_FIELDS)
 const PAYLOAD_SET = new Set(PAYLOAD_FIELDS)
 export const utf8Bytes = (s) => Buffer.byteLength(String(s ?? ''), 'utf8')
@@ -129,7 +133,7 @@ export function projectColdRow(row, rawText) {
   for (const f of payload) {
     if (!rawCoversField(rawText, f, row.fields[f])) return null
   }
-  if (rawText.length > 4000) return null
+  if (rawText.length > RAW_VERIFY_MAX_CHARS) return null
   if (hasBusinessFailure(payload.map((f) => row.fields[f]).join('\n'))) return null
   if (hasBusinessFailure(rawText)) return null
   const kept = row.tokens.slice(5).filter((t) => {
@@ -186,12 +190,12 @@ export function decodeFieldValue(value) {
   return String(value ?? '').replace(/\\([\\"|rn])/g, (_, c) => ({ r: '\r', n: '\n' }[c] ?? c))
 }
 
-export function planTranscriptBudget({ text, currentRound, budgetBytes = 0, keepRounds = 2, rawReader } = {}) {
+export function planTranscriptBudget({ text, currentRound, budgetBytes = 0, keepRounds = 2, rawReader, rawSeqResolver } = {}) {
   const source = String(text ?? '')
   const beforeBytes = utf8Bytes(source)
   const base = {
     status: 'met', beforeBytes, afterBytes: beforeBytes, savedBytes: 0,
-    budgetBytes, keepRounds, degradedRows: [], blocked: [], blockedCounts: {},
+    budgetBytes, keepRounds, degradedRows: [], trimmedCatalogs: [], trimmedCatalogCount: 0, blocked: [], blockedCounts: {},
     shortfall: 0, monotonic: 'controlled-rewrite', idempotent: true,
   }
   if (!Number.isSafeInteger(budgetBytes) || budgetBytes < 0) throw new TypeError('budgetBytes must be a non-negative safe integer')
@@ -223,8 +227,29 @@ export function planTranscriptBudget({ text, currentRound, budgetBytes = 0, keep
     counts[reason] = (counts[reason] || 0) + 1
     if (base.blocked.length < 200) base.blocked.push({ line: r.index + 1, round: r.round, reason, ...detail })
   }
+  // Superseded complete skill catalogs are explicitly replaced by the later catalog in-
+  // session. When the transcript is over budget, drop only those older snapshots (never
+  // the latest catalog, and never user/assistant/tool/instruction rows). This is a
+  // controlled rewrite with a tiny marker; it is idempotent and only acts while over budget.
+  const isSkillCatalogLine = (line) => {
+    const s = String(line ?? '')
+    if (!s.startsWith('[C] ') || !s.includes('<available_skills>')) return false
+    return s.includes('The following skills are available in this session:')
+      || s.includes('The available skill catalog changed. This complete catalog replaces every earlier available-skills list in this session:')
+  }
+  const trimmedCatalogs = []
+  const catalogRecords = records.filter((r) => isSkillCatalogLine(r.line))
+  for (let ci = 0; ci < catalogRecords.length - 1 && afterBytes > budgetBytes; ci++) {
+    const r = catalogRecords[ci]
+    const replacement = '[C] (older skill catalog superseded; omitted)'
+    const delta = utf8Bytes(r.line) - utf8Bytes(replacement)
+    if (!(delta > 0)) continue
+    after[r.index] = replacement
+    afterBytes -= delta
+    trimmedCatalogs.push({ line: r.index + 1, round: r.round, savedBytes: delta, reason: 'superseded-skill-catalog' })
+  }
   for (const r of candidates) {
-    const row = parseTranscriptRow(r.line)
+    let row = parseTranscriptRow(r.line)
     if (!row) { block(r, 'unparseable'); continue }
     if (row.status !== 'OK') { block(r, 'non-ok'); continue }
     if (row.grade !== 'P0' && row.grade !== 'P1' && row.grade !== 'P2') { block(r, 'protected-grade'); continue }
@@ -232,13 +257,29 @@ export function planTranscriptBudget({ text, currentRound, budgetBytes = 0, keep
     if (unknownFields.length) { block(r, 'unknown-field', { fields: unknownFields }); continue }
     if (row.fields.cold === '1') { block(r, 'already-cold'); continue }
     if (row.tokens.slice(5).some((t) => t.value.indexOf('=') < 0)) { block(r, 'bare-field'); continue }
-  const refs = refTargets(row)
+    let rowLine = r.line
+    // Optional guarded migration: old transcript rows emitted before small-result raw pointers
+    // existed can carry no raw= field. The injector only supplies a resolver after proving a
+    // 1:1 positional match against the append-only raw tool log; the synthetic field is
+    // written only when this row is actually degraded, so no raw bytes are added otherwise.
+    if (row.fields.raw === undefined && typeof rawSeqResolver === 'function') {
+      let alias = null
+      try { alias = rawSeqResolver(row, r.index) } catch { alias = null }
+      if (alias !== undefined && alias !== null && /^\d+$/.test(String(alias))) {
+        const eol = r.line.endsWith('\r') ? '\r' : ''
+        const baseLine = eol ? r.line.slice(0, -1) : r.line
+        const synthetic = baseLine + '|raw=' + String(alias) + eol
+        const parsedSynthetic = parseTranscriptRow(synthetic)
+        if (parsedSynthetic) { row = parsedSynthetic; rowLine = synthetic }
+      }
+    }
+    const refs = refTargets(row)
   if (refs.some((ref) => !defs.has(ref))) { block(r, 'dangling-ref'); continue }
     const raw = rawReader(row.fields.raw)
     if (!raw?.ok) { block(r, 'raw-unavailable', { error: raw?.error ?? 'bad-raw' }); continue }
     if (raw.truncated === true) { block(r, 'raw-truncated'); continue }
     if (raw.role !== undefined && raw.role !== 'tool') { block(r, 'raw-wrong-role'); continue }
-    if (typeof raw.text !== 'string' || raw.text.length > 4000) { block(r, 'raw-over-expand-cap'); continue }
+    if (typeof raw.text !== 'string' || raw.text.length > RAW_VERIFY_MAX_CHARS) { block(r, 'raw-over-expand-cap'); continue }
     if (hasBusinessFailure(raw.text)) { block(r, 'business-failure'); continue }
     const projected = projectColdRow(row, raw.text)
     if (!projected) {
@@ -264,14 +305,15 @@ export function planTranscriptBudget({ text, currentRound, budgetBytes = 0, keep
     if (!(delta > 0)) { block(r, 'no-saving'); continue }
     after[r.index] = projected.text
     afterBytes -= delta
-    changed.push({ line: r.index + 1, round: r.round, savedBytes: delta, raw: row.fields.raw, evidence: projected.evidence })
+    changed.push({ line: r.index + 1, round: r.round, savedBytes: delta, raw: row.fields.raw, ...(rowLine !== r.line ? { rawBackfilled: true } : {}), evidence: projected.evidence })
     if (afterBytes <= budgetBytes) break
   }
   const output = after.join('\n')
   Object.assign(base, {
     afterBytes, savedBytes: beforeBytes - afterBytes,
-    degradedRows: changed, shortfall: Math.max(0, afterBytes - budgetBytes),
-    status: afterBytes <= budgetBytes ? 'met' : (changed.length ? 'safe-partial' : 'blocked-over-budget'),
+    degradedRows: changed, trimmedCatalogs, trimmedCatalogCount: trimmedCatalogs.length,
+    shortfall: Math.max(0, afterBytes - budgetBytes),
+    status: afterBytes <= budgetBytes ? 'met' : ((changed.length || trimmedCatalogs.length) ? 'safe-partial' : 'blocked-over-budget'),
     blockedCounts: counts,
   })
   return { text: output, report: base }

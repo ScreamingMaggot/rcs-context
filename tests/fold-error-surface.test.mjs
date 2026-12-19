@@ -1,7 +1,5 @@
-// 上次折叠的"错误回执"必须区分【失败】与【出过错但已恢复】。
-// 真机事故：档位被拒 → 不传档位重试 → 输出撞 max-tokens → 抢救成功，folded=1/1 fallback=0，
-// 面板却把三段历史文本按红字"调用错误"展示。这是跨工件契约：插件写字段、客户端读字段，
-// 任何一边改名/漏读都会静默退回假报错，所以两侧一起钉住。
+// v1.10.80：single/double [A] 明文压缩已移除；本文件保留为 UI/源码契约回归，
+// 防止旧压缩模型配置面板、旧 fold 调用或旧 sid 门控以静态/行为方式重新溜回来。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -12,37 +10,38 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
 const plugin = readFileSync(join(root, 'web', 'contextinjector.mjs'), 'utf8')
 const client = readFileSync(join(root, 'contextinjector-webui', 'lib', 'client.js'), 'utf8')
+const host = readFileSync(join(root, 'contextinjector-webui', 'lib', 'index.mjs'), 'utf8')
 
-test('① 插件由最终结果判定"已恢复"：有错但每段都折叠成功才算', () => {
-  // 声明必须与 condenseErr 同级（写 last-fold 的代码在 if 块之外）；v1.10.61 把它写在块内，
-  // 每次折叠写记录时抛 "condenseErrResolved is not defined"，整折被判失败。
-  assert.doesNotMatch(plugin, /const condenseErrResolved/)
-  const decl = plugin.indexOf('let condenseErrResolved = false')
-  const assign = plugin.indexOf('condenseErrResolved = !!(condenseErr')
-  assert.match(plugin, /condenseErrResolved = !!\(condenseErr && stat && stat\.folded > 0 && \(\(stat\.fallbackReasons && stat\.fallbackReasons\.llmErr\) \|\| 0\) === 0\)/)
-  assert.ok(decl > 0 && assign > decl, '两处必须存在且先声明后赋值')
-  assert.match(plugin, /condenseErrResolved: condenseErrResolved \|\| undefined/)
-})
-
-test('② 面板读到该字段：已恢复整行不渲染，未恢复才用 .ci-err', () => {
-  assert.match(client, /lf\.condenseErrResolved/)
-  assert.match(client, /lf\.condenseErr && !\(/) // 已恢复 ⇒ 不出现红色错误行
-  assert.match(client, /"ci-err"/) // 真失败才出现
-})
-
-test('③ 恢复痕迹只出现在"实际使用"行尾', () => {
-  assert.match(client, /调用曾出错，已恢复/)
-  assert.doesNotMatch(client, /ci-note/)
-})
-
-test('④ 写 last-fold 的字面量不得引用 if 块内的变量', () => {
-  // 连续踩了两次同类坑：condenseErrResolved（v1.10.61）、ioc.mtSeen（v1.10.63）都声明在
-  // if (mode !== 'off') 块里，却在块外的 persistLastFold 字面量里使用 ⇒ 每次折叠抛
-  // ReferenceError，整折判 append-failed。这类错 node --check 查不出，只能钉住引用面。
+test('① foldBody 不再调用 [A] 压缩，也不再有 no-mode 门控', () => {
+assert.match(plugin, /const PLUGIN_VERSION = 'v1\.10\.85/)
+  assert.doesNotMatch(plugin, /applyCondense\(newRows/)
+  assert.doesNotMatch(plugin, /const mode = condenseMode\(gate, ctrl, sid\)/)
+  assert.doesNotMatch(plugin, /no-mode skip trigger/)
+  assert.match(plugin, /const mode = 'off' \/\/ 历史 last-fold 字段兼容/)
+  // 历史 last-fold 字段可读取，但不应再从压缩分支引用块内变量（旧事故回归）。
   const i = plugin.indexOf('persistLastFold({')
   assert.ok(i > 0, 'persistLastFold 调用必须存在')
-  const block = plugin.slice(i, i + 4000)
+  const block = plugin.slice(i, i + 4500)
   assert.doesNotMatch(block, /\bioc\./, 'last-fold 字面量不得引用块内 ioc')
-  assert.match(block, /maxTokensSent: mtSent/)
-  assert.match(plugin, /let mtSent = 0/)
+})
+
+test('② WebUI 不再渲染旧压缩模型/参数/提示词面板或单双档选项', () => {
+  assert.doesNotMatch(client, /e\("div", \{ className: "ci-sech" \}, "\\u538B\\u7F29\\u5668\\u6A21\\u578B"/)
+  assert.doesNotMatch(client, /saveMaxTokens\(/) // 旧函数定义可以删除；即便保留也不允许再有调用
+  assert.doesNotMatch(client, /saveMinBytes\(/)
+  assert.doesNotMatch(client, /savePrompts\(/)
+  assert.doesNotMatch(client, /onProviderChange|onModelChange/)
+  assert.doesNotMatch(client, /\["single", "单压缩"\]/)
+  assert.doesNotMatch(client, /\["double", "双压缩"\]/)
+  assert.doesNotMatch(client, /loadModels\(\); \/\/ v1\.8/)
+  assert.match(client, /function curOwn\(id\) \{[\s\S]{0,600}data\.control\.sessions/)
+  assert.doesNotMatch(client, /function curOwn\(id\) \{[\s\S]{0,600}data\.control\.sessionModes/)
+})
+
+test('③ host /config 忽略旧压缩字段，/session 把旧 single/double 规范化为 off', () => {
+  assert.doesNotMatch(host, /args\?\.condenseMaxTokens|args\?\.condenseMinBytes|args\?\.prompts/)
+  assert.doesNotMatch(host, /next\.condenseProvider|next\.condenseModel|next\.condense =/)
+  assert.match(host, /canonical = mode === 'single' \|\| mode === 'double' \? 'off' : mode/)
+  assert.match(host, /modes\[key\] = 'off'/)
+  assert.match(host, /sendJson\(res, ok \? 200 : 500, \{ ok, sessionId: sid, mode: canonical, legacyMode, config: readControl\(\) \}\)/)
 })

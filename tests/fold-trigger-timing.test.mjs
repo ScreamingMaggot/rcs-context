@@ -8,7 +8,7 @@
 //   ② turn/end 后台折叠**刚结束的轮**（不再保护最近一轮）；
 //   ③ 第二折是增量：替换区间从旧转录节点起到本轮末，transcript 单调累加 [ROUND] 1/2；
 //   ④ 慢浓缩（模拟 60s 级）只让下一轮最多等 foldJoinTimeoutMs，请求照常放行；
-//   ⑤ agent/turn-stopping 不再注册（同一时刻最多一个后台折叠）；
+//   ⑤ agent/turn-stopping 仍不注册（子代理改由 awaited session/flush 在 detach 前提交）；
 //   ⑥ control.foldAtTurnEnd=false ⇒ 完全不折（应急闸）；
 //   ⑦ 微折门槛：缺省 2048B 以下不折、累积过门槛再折；摘要只显示本折/累计两个比值，
 //      同一会话复用同一个 compactionId（聊天区只维护一行「上下文已压缩」标记）。
@@ -64,10 +64,12 @@ function makeHost(sid, { llmDelayMs = 0 } = {}) {
   const appended = []         // 本插件 append 的事件（含 compaction 生命周期）
   const nodes = []            // surface.nodes：只放消息节点，replace 后替换为检查点节点
   const handlers = {}
+  let llmCalls = 0
   const llm = {
     listProviders: () => [],
     listModels: async () => [],
     async *stream() {
+      llmCalls += 1
       if (llmDelayMs > 0) await sleep(llmDelayMs)
       yield { type: 'text-delta', text: '浓缩后的摘要。' }
       yield { type: 'usage', usage: { inputTokens: 100, cacheReadTokens: 0, outputTokens: 8 } }
@@ -122,7 +124,7 @@ function makeHost(sid, { llmDelayMs = 0 } = {}) {
     return { decision, nextCalls: calls }
   }
   const hasHandler = (name) => (handlers[name]?.length ?? 0) > 0
-  return { session, events, appended, nodes, fireTurnEnd, preStep, hasHandler }
+  return { session, events, appended, nodes, fireTurnEnd, preStep, hasHandler, get llmCalls() { return llmCalls } }
 }
 
 const addUser = (host, seq, text) => {
@@ -143,9 +145,10 @@ const A = (n) => '第一轮的回答内容较长'.repeat(n)
 /* ── 场景 1+2：pre-step 只 join；turn/end 折刚结束的轮；第二折增量累加 ──────────── */
 {
   const sid = 'session-11111111-1111-4111-8111-111111111111'
-  writeControl({ enabled: true, sessions: [sid], sessionModes: { [sid]: 'off' }, foldMinShadowBytes: 0 })
+  // v1.10.80：白名单资格不再依赖 sessionModes —— 缺档也必须能折（历史无档白名单曾被 no-mode 挡死）。
+  writeControl({ enabled: true, sessions: [sid], foldMinShadowBytes: 0 })
   const host = makeHost(sid)
-  check('⑤ 不再注册 agent/turn-stopping（触发点 3 → 2）', !host.hasHandler('agent/turn-stopping'))
+  check('⑤ 不注册 agent/turn-stopping（不提前闭合仍可能被 steer 的轮）', !host.hasHandler('agent/turn-stopping'))
 
   addUser(host, 1, U(10))
   addAssistant(host, 2, A(20))
@@ -208,33 +211,24 @@ const A = (n) => '第一轮的回答内容较长'.repeat(n)
   }
 }
 
-/* ── 场景 3：慢浓缩只让下一轮等到 foldJoinTimeoutMs，绝不等到折叠结束 ───────────── */
+/* ── 场景 3：旧 single 档已移除：历史配置仍可折、无视慢 LLM 直连、绝不再为 [A] 调模型 ───────────── */
 {
   const sid = 'session-33333333-3333-4333-8333-333333333333'
   writeControl({ enabled: true, sessions: [sid], sessionModes: { [sid]: 'single' }, foldJoinTimeoutMs: 200, foldMinShadowBytes: 0 })
   const host = makeHost(sid, { llmDelayMs: 1200 })
   addUser(host, 1, U(5))
-  addAssistant(host, 2, A(40)) // 960 字 > condenseMinBytes，确保真的发起慢调用
+  addAssistant(host, 2, A(40)) // 历史 single 档下曾触发慢浓缩；现在必须原样转录、零 LLM 调用
   endTurn(host, 3, 1)
 
   host.fireTurnEnd(1)
-  const started = await waitFor(() => existsSync(foldInflightFile(sid)), 2000)
-  check('④ 轮末折叠已进入在飞状态', started)
-
   const t0 = Date.now()
-  const pre = await host.preStep()
+  const cp = await waitFor(() => checkpoints(host)[0], 1000)
   const elapsed = Date.now() - t0
-  // 【v1.10.57 · 阻塞 join 回归】pre-step 必须等待折叠完成（带超时闸），保证每轮吃到压缩增益。
-  // 旧行为（v1.10.53）：elapsed < 50（非阻塞）；新行为：elapsed >= 150（等 foldJoinTimeoutMs=200）。
-  // 注意：本场景 llmDelayMs=1200 > foldJoinTimeoutMs=200，故 join 会超时，折叠尚未完成。
-  check('④ pre-step 阻塞 join（等折叠完成或超时再放行）',
-    pre.nextCalls === 1 && elapsed >= 150, `elapsed=${elapsed}ms`)
-  check(' join 后请求照常放行（决策已返回）', pre.decision === 'decision')
-  check('④ join 超时后折叠仍在飞（检查点尚未提交）', checkpoints(host).length === 0,
-    `checkpoints=${checkpoints(host).length}`)
-
-  const cp = await waitFor(() => checkpoints(host)[0], 5000)
-  check('④ 后台折叠最终落地（超时不取消任务）', !!cp)
+  check('④ 旧 single 档不再阻塞折叠：白名单会话正常提交检查点', !!cp, `elapsed=${elapsed}ms`)
+  check('④ 原 [A] 明文保留，未被模型压缩', (cp?.data?.content?.[0]?.text ?? '').includes(A(40).slice(0, 30)))
+  check('④ 零 LLM 调用：删除明文压缩后不走辅助模型', host.llmCalls === 0, `llmCalls=${host.llmCalls}`)
+  const pre = await host.preStep()
+  check('④ pre-step 仍仅调用 next() 一次且立即放行', pre.nextCalls === 1 && pre.decision === 'decision')
 }
 
 /* ── 场景 3b：缺省微折门槛 2048B —— 微轮不折，累积过门槛再折 ──────────────────── */

@@ -661,6 +661,260 @@ export function normalizeLastFold(lf) {
   if (lf.shrink != null) lf.shrink = fixed
   return lf
 }
+// ===== 上下文可视化（WebUI「注入」面板）：只读 last-fold / fold-index，服务端按文件签名缓存 =====
+// full 是折叠后的转录文本（`[ROUND] n` 开头的逐轮行）；这里的单位按 RCS 预算同口径 = JS 字符串 .length，
+// 不冒充真实 tokenizer 值。续行（无行首标签）沿用上一标签的类别；ROUND 头等归 other。
+export const CONTEXT_VIZ_CATEGORIES = Object.freeze([
+  { key: 'user', label: '用户 [U]' },
+  { key: 'assistant', label: '助手 / 推理 [A]/[R]' },
+  { key: 'tools', label: '工具结果 / 工具组 [T]/[Tgroup]' },
+  { key: 'injected', label: '目录 / 通知 / 回传 [C]/[N]/[V]' },
+  { key: 'other', label: '其他（[ROUND] 等）' },
+])
+const TRANSCRIPT_KEYS = CONTEXT_VIZ_CATEGORIES.map((c) => c.key)
+const zeroTranscriptCats = () => ({ user: 0, assistant: 0, tools: 0, injected: 0, other: 0 })
+const TAG_TO_CATEGORY = {
+  U: 'user', A: 'assistant', R: 'assistant', T: 'tools',
+  C: 'injected', N: 'injected', V: 'injected',
+}
+// [Tgroup] is a derived tool-group row, not one ordinary tool result. It shares the
+// existing tools bucket/hue so the public five-category schema and client trend keys
+// stay backward compatible. Only the canonical tag plus its separating space qualify;
+// a bare/unknown casing or prefix-lookalike stays 'other' rather than being guessed.
+const TGROUP_LINE_PREFIX = '[Tgroup] '
+const finiteNumberOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** Pure classification of lastFold.full. Returns exact string-length totals plus per-round increments/cumulatives. */
+export function classifyTranscript(text) {
+  const src = typeof text === 'string' ? text : ''
+  const categories = zeroTranscriptCats()
+  const rows = zeroTranscriptCats()
+  const lines = zeroTranscriptCats()
+  const roundMap = new Map()
+  const roundOrder = []
+  let currentRound = null
+  let currentCategory = 'other'
+  let sawRound = false
+  let totalBytes = 0
+  const ensureRound = (r) => {
+    const key = r === null ? '__pre__' : String(r)
+    let x = roundMap.get(key)
+    if (!x) { x = { round: r, bytes: 0, categories: zeroTranscriptCats() }; roundMap.set(key, x); roundOrder.push(key) }
+    return x
+  }
+  // Keep trailing newline info: split manually so every code unit is counted exactly once.
+  let start = 0
+  for (let i = 0; i <= src.length; i++) {
+    if (i !== src.length && src.charCodeAt(i) !== 10) continue
+    if (i === src.length && start === src.length) break
+    const hasNL = i < src.length
+    const chunk = src.slice(start, hasNL ? i + 1 : i)
+    const raw = hasNL ? chunk.slice(0, -1) : chunk
+    start = i + 1
+    const tagMatch = /^\[([A-Za-z][A-Za-z0-9_-]*)\]/.exec(raw)
+    let tag = tagMatch ? tagMatch[1].toUpperCase() : null
+    const isTgroup = raw.startsWith(TGROUP_LINE_PREFIX)
+    if (tag === 'ROUND') {
+      const rm = /^\[ROUND\]\s+(\d+)/.exec(raw)
+      currentRound = rm ? Number(rm[1]) : null
+      sawRound = true
+      currentCategory = 'other'
+    } else if (tag) {
+      currentCategory = isTgroup ? 'tools' : (TAG_TO_CATEGORY[tag] || 'other')
+    } // continuation lines inherit previous category
+    const round = ensureRound(sawRound ? currentRound : null)
+    const bytes = chunk.length
+    totalBytes += bytes
+    categories[currentCategory] += bytes
+    round.categories[currentCategory] += bytes
+    round.bytes += bytes
+    if (tag) rows[currentCategory] += 1
+    lines[currentCategory] += 1
+  }
+  const running = zeroTranscriptCats()
+  const rounds = []
+  for (const key of roundOrder) {
+    const r = roundMap.get(key)
+    if (!r || r.bytes === 0) continue
+    for (const k of TRANSCRIPT_KEYS) running[k] += r.categories[k]
+    rounds.push({
+      round: r.round,
+      bytes: r.bytes,
+      categories: { ...r.categories },
+      cumulativeBytes: TRANSCRIPT_KEYS.reduce((a, k) => a + running[k], 0),
+      cumulative: { ...running },
+    })
+  }
+  return {
+    totalBytes, categories, rows, lines, rounds,
+    rowCount: Object.values(rows).reduce((a, n) => a + n, 0),
+    lineCount: Object.values(lines).reduce((a, n) => a + n, 0),
+  }
+}
+
+function summarizeTranscriptBudget(b) {
+  if (!b || typeof b !== 'object') return null
+  const degradedRows = Array.isArray(b.degradedRows) ? b.degradedRows : []
+  const blocked = Array.isArray(b.blocked) ? b.blocked : []
+  const blockedCounts = {}
+  if (b.blockedCounts && typeof b.blockedCounts === 'object') {
+    for (const [k, v] of Object.entries(b.blockedCounts)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) blockedCounts[k] = v
+    }
+  }
+  const blockedTop = Object.entries(blockedCounts).map(([reason, count]) => ({ reason, count }))
+    .sort((a, b2) => b2.count - a.count || a.reason.localeCompare(b2.reason)).slice(0, 8)
+  const blockedHitTotal = Object.values(blockedCounts).reduce((a, n) => a + n, 0)
+  const byRound = new Map()
+  let degradedSaved = 0
+  for (const row of degradedRows) {
+    if (!row || typeof row !== 'object') continue
+    const saved = Number(row.savedBytes)
+    if (Number.isFinite(saved) && saved >= 0) degradedSaved += saved
+    const round = finiteNumberOrNull(row.round)
+    const key = round === null ? '__unknown__' : String(round)
+    const x = byRound.get(key) || { round, count: 0, savedBytes: 0 }
+    x.count += 1
+    if (Number.isFinite(saved) && saved >= 0) x.savedBytes += saved
+    byRound.set(key, x)
+  }
+  const degradedTopRounds = [...byRound.values()]
+    .sort((a, b2) => b2.savedBytes - a.savedBytes || b2.count - a.count).slice(0, 3)
+  return {
+    status: typeof b.status === 'string' && b.status ? b.status : 'unknown',
+    budgetBytes: finiteNumberOrNull(b.budgetBytes), keepRounds: finiteNumberOrNull(b.keepRounds),
+    beforeBytes: finiteNumberOrNull(b.beforeBytes), afterBytes: finiteNumberOrNull(b.afterBytes),
+    savedBytes: finiteNumberOrNull(b.savedBytes), shortfall: finiteNumberOrNull(b.shortfall),
+    degradedCount: finiteNumberOrNull(b.degraded) ?? degradedRows.length,
+    degradedRowsStored: degradedRows.length, degradedSavedBytes: degradedSaved, degradedTopRounds,
+    blockedRowsStored: blocked.length, blockedHitTotal, blockedTop, blockedCounts,
+    reason: typeof b.reason === 'string' ? b.reason : null,
+    monotonic: typeof b.monotonic === 'string' ? b.monotonic : null,
+  }
+}
+
+/** Pure parser/normalizer for one session's append-only fold-index JSONL. Invalid lines are ignored. */
+export function parseFoldIndex(text) {
+  const rows = []
+  for (const line of String(text ?? '').split('\n')) {
+    if (!line.trim()) continue
+    let raw
+    try { raw = JSON.parse(line) } catch { continue }
+    if (!raw || typeof raw !== 'object') continue
+    const b = raw.budget && typeof raw.budget === 'object' ? summarizeTranscriptBudget(raw.budget) : null
+    rows.push({
+      i: rows.length + 1,
+      t: finiteNumberOrNull(raw.t), foldSeq: finiteNumberOrNull(raw.foldSeq),
+      trigger: typeof raw.trigger === 'string' ? raw.trigger : null,
+      transcriptBytes: finiteNumberOrNull(raw.bytes?.transcript),
+      liveBytes: finiteNumberOrNull(raw.live),
+      rawBytes: finiteNumberOrNull(raw.raw),
+      shadowedBytes: finiteNumberOrNull(raw.bytes?.shadowed),
+      appendedBytes: finiteNumberOrNull(raw.appended),
+      savedBytes: b ? b.savedBytes : null,
+      budgetStatus: b ? b.status : null,
+      budgetBytes: b ? b.budgetBytes : null,
+      degradedCount: b ? b.degradedCount : null,
+      blockedRowsStored: b ? b.blockedRowsStored : null,
+      budget: b,
+    })
+  }
+  return rows
+}
+
+/** Pure builder for the host-served visualization payload. Missing/legacy fields degrade safely. */
+export function buildContextViz(lastFold, foldIndexText = '', opts = {}) {
+  const lf = lastFold && typeof lastFold === 'object' ? lastFold : null
+  const history = parseFoldIndex(foldIndexText)
+  let lastBudgetRaw = null
+  for (let i = history.length - 1; i >= 0; i--) { if (history[i].budget) { lastBudgetRaw = history[i].budget; break } }
+  let budget = lf && lf.transcriptBudget && typeof lf.transcriptBudget === 'object'
+    ? summarizeTranscriptBudget(lf.transcriptBudget) : null
+  let budgetSource = budget ? 'last-fold' : null
+  if (!budget && lastBudgetRaw) { budget = lastBudgetRaw; budgetSource = 'fold-index' }
+  const source = {
+    lastFoldMtimeMs: finiteNumberOrNull(opts.lastFoldMtimeMs), lastFoldSize: finiteNumberOrNull(opts.lastFoldSize),
+    foldIndexMtimeMs: finiteNumberOrNull(opts.foldIndexMtimeMs), foldIndexSize: finiteNumberOrNull(opts.foldIndexSize),
+    foldTime: lf && finiteNumberOrNull(lf.t), round: lf && finiteNumberOrNull(lf.round),
+  }
+  const base = {
+    schema: 'rcs-context-viz/v1', sessionId: opts.sessionId ? String(opts.sessionId).replace(/^session-?/i, '') : null, source, budgetSource, budget,
+    foldHistory: history, liveBytes: lf && finiteNumberOrNull(lf.liveBytes),
+    transcriptBytes: lf && finiteNumberOrNull(lf.transcriptBytes), scopeLabel: '上次折叠后',
+  }
+  let reason = null
+  if (!lf) reason = opts.lastFoldState === 'invalid' ? 'invalid-last-fold' : 'no-last-fold'
+  else if (typeof lf.full !== 'string' || lf.full.length === 0) reason = 'missing-full'
+  if (reason) return { ...base, available: false, reason, composition: null, rounds: [] }
+  const tr = classifyTranscript(lf.full)
+  const after = Array.isArray(lf.afterNodes) ? lf.afterNodes : []
+  const systemNodes = after.filter((x) => x && (x.role === 'system' || x.src === 'system-prompt'))
+  const systemBytes = systemNodes.reduce((a, x) => { const v = Number(x.bytes); return a + (Number.isFinite(v) && v > 0 ? v : 0) }, 0)
+  const totalBytes = tr.totalBytes + systemBytes
+  const pct = (n) => (totalBytes > 0 ? Number((100 * n / totalBytes).toFixed(2)) : 0)
+  const categories = CONTEXT_VIZ_CATEGORIES.map((c) => ({ key: c.key, label: c.label, bytes: tr.categories[c.key], percent: pct(tr.categories[c.key]) }))
+  categories.push({ key: 'system', label: '系统提示 / 头部', bytes: systemBytes, percent: pct(systemBytes) })
+  return {
+    ...base, available: true, reason: null,
+    composition: {
+      label: '上次折叠后', transcriptBytes: tr.totalBytes, systemBytes, systemPromptNodes: systemNodes.length,
+      totalBytes, categories,
+      note: '转录按 full 行首标签分类（续行继承上一行；[ROUND] 等归其他）；系统提示/头部来自 afterNodes。单位与预算同口径为 JS 字符数。',
+    },
+    rounds: tr.rounds,
+  }
+}
+
+/** Per-session reader with mtime/size keyed cache. Cache hits do not re-read or re-parse last-fold/fold-index. */
+export function createContextVizReader(options = {}) {
+  const stateDir = options.stateDir || STATE_DIR
+  const injDir = join(stateDir, '.ctxinjector')
+  const maxEntries = Math.max(1, Number(options.maxEntries) || 64)
+  const cache = new Map()
+  const stats = { hits: 0, misses: 0, lastFoldParses: 0, foldIndexParses: 0, evictions: 0 }
+  const safe = (sid) => String(sid ?? '').replace(/^session-?/i, '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120)
+  const sigOf = (p) => { try { const st = statSync(p); return st.mtimeMs + ':' + st.size } catch { return 'missing' } }
+  function getStatus(sid) {
+    const bare = safe(sid)
+    const lfPath = join(injDir, 'last-fold', bare + '.json')
+    const fiPath = join(injDir, 'fold-index', bare + '.jsonl')
+    const lfSig = sigOf(lfPath), fiSig = sigOf(fiPath)
+    const sig = lfSig + '|' + fiSig
+    const hit = cache.get(bare)
+    if (hit && hit.sig === sig) { stats.hits++; return hit }
+    stats.misses++
+    let lastFold = null, lastFoldState = lfSig === 'missing' ? 'missing' : 'ok'
+    if (lfSig !== 'missing') {
+      stats.lastFoldParses++
+      try { lastFold = JSON.parse(readFileSync(lfPath, 'utf8')) } catch { lastFold = null; lastFoldState = 'invalid' }
+    }
+    let fiText = ''
+    if (fiSig !== 'missing') {
+      stats.foldIndexParses++
+      try { fiText = readFileSync(fiPath, 'utf8') } catch { fiText = '' }
+    }
+    const [lfM, lfS] = lfSig === 'missing' ? [null, null] : lfSig.split(':').map(Number)
+    const [fiM, fiS] = fiSig === 'missing' ? [null, null] : fiSig.split(':').map(Number)
+    const viz = buildContextViz(lastFold, fiText, {
+      sessionId: bare, lastFoldState, lastFoldMtimeMs: lfM, lastFoldSize: lfS, foldIndexMtimeMs: fiM, foldIndexSize: fiS,
+    })
+    const entry = { sig, exists: !!lastFold, lastFold, viz }
+    if (!cache.has(bare) && cache.size >= maxEntries) {
+      const oldest = cache.keys().next().value
+      cache.delete(oldest); stats.evictions++
+    }
+    cache.delete(bare); cache.set(bare, entry)
+    return entry
+  }
+  return {
+    getSid: getStatus,
+    read: (sid) => getStatus(sid).viz,
+    stats: () => ({ ...stats, cached: cache.size }),
+    clear: () => cache.clear(),
+  }
+}
+const statusContextVizReader = createContextVizReader()
+
 // 会话 id 归一（与 contextinjector.mjs 的 normSessionId 同规则：目录名 session-<uuid> ↔ 运行时 uuid）
 const normSid = (s) => String(s ?? '').replace(/^session-?/i, '')
 const readJson = (p) => {
@@ -691,6 +945,29 @@ function listFoldInflight() {
     }
     return out
   } catch { return [] }
+}
+// v1.10.85: 只读最近几条已持久化的折叠异常/拒折记录，供注入面板「运行诊断」显示。
+//   仅当前会话（sid 由 query 决定），最多 4 条，错误文本截断 600 字符；文件缺失或损坏返回 []，绝不影响 /status。
+function readFoldErrors(sid, max = 4) {
+  if (!sid) return []
+  const fp = join(STATE_DIR, '.ctxinjector', 'fold-errors', markerName(sid) + '.jsonl')
+  let raw
+  try { raw = readFileSync(fp, 'utf8') } catch { return [] }
+  const out = []
+  for (const line of raw.split(/\r?\n/).filter(Boolean).slice(-Math.max(1, max))) {
+    let o
+    try { o = JSON.parse(line) } catch { continue }
+    if (!o || typeof o !== 'object') continue
+    const item = { t: Number.isFinite(Number(o.t)) ? Number(o.t) : null }
+    if (typeof o.err === 'string' && o.err) item.err = o.err.slice(0, 600)
+    if (typeof o.kind === 'string' && o.kind) item.kind = o.kind.slice(0, 80)
+    if (typeof o.trigger === 'string' && o.trigger) item.trigger = o.trigger.slice(0, 40)
+    if (o.step !== undefined && o.step !== null && Number.isFinite(Number(o.step))) item.step = Number(o.step)
+    if (Number.isFinite(Number(o.ownBytes))) item.ownBytes = Math.max(0, Number(o.ownBytes))
+    if (Number.isFinite(Number(o.foldBytes))) item.foldBytes = Math.max(0, Number(o.foldBytes))
+    if (item.err || item.kind) out.push(item)
+  }
+  return out
 }
 const writeJson = (p, obj) => {
   try { writeFileSync(p, JSON.stringify(obj, null, 2) + '\n', 'utf8'); return true } catch { return false }
@@ -875,6 +1152,33 @@ function sessionLabelOf(sid, title) {
 function readControl() {
   return readJson(CONTROL_FILE) ?? { enabled: false, sessions: [], updatedAt: null }
 }
+// [Tgroup] v1.10.84：注入面板的 Tgroup 实验开关。control.tgroup.enabled 是持久开关；
+// allowSessions 由现有注入白名单派生（去 session- 前缀/同样字符规整，与插件 normSid 同规则），
+// 避免"白名单内却不在 Tgroup allowlist"或两份名单漂移。
+function tgroupNormSid(s) {
+  return String(s ?? '').replace(/^session-?/i, '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) || 'unknown'
+}
+function tgroupAllowFromSessions(sessions) {
+  const out = []
+  for (const s of Array.isArray(sessions) ? sessions : []) {
+    if (typeof s !== 'string' || !s) continue
+    const n = tgroupNormSid(s)
+    if (!out.includes(n)) out.push(n)
+  }
+  return out
+}
+function tgroupPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v) }
+function tgroupNext(cur, next, tgroupEnabled) {
+  // 显式 UI 翻转（boolean）或已启用时的名单变化 → 同步 allowSessions；保留手工调参字段。
+  const curTg = tgroupPlainObject(cur) && tgroupPlainObject(cur.tgroup) ? cur.tgroup : null
+  if (typeof tgroupEnabled === 'boolean') {
+    return { ...(curTg || {}), enabled: tgroupEnabled, allowSessions: tgroupAllowFromSessions(next.sessions) }
+  }
+  if (curTg && curTg.enabled === true) {
+    return { ...curTg, allowSessions: tgroupAllowFromSessions(next.sessions) }
+  }
+  return undefined
+}
 // ---- LOGcompiler 生效目录（与插件 logsDirOf 同规则；面板「列出文件」与「导出 LOG」共用）----
 //   静态 env LOGCOMPILER_OUT / LOGCOMPILER_LOGS_DIR > control.logsDir > 内部默认 <state>/transcripts
 //   【取自 RCS-0.1.0 返回包】
@@ -996,12 +1300,16 @@ export default {
         const sid = want ? decodeURIComponent(want[1]) : null
         let lastFold = null
         let lastFoldPerSession = false
+        let contextViz = null
         if (sid) {
           // #4：优先该会话自己的最近折叠（per-sid）；缺失则回退全局 last-fold，
           //   避免注入面板空白（存量/新代码部署前折叠过的会话尚无 per-sid 文件；
           //   再次折叠后会写 per-sid，后续即精确跟随该会话）。
-          const bare = String(sid).replace(/^session-?/i, '')
-          const per = readJson(join(STATE_DIR, '.ctxinjector', 'last-fold', bare.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) + '.json'))
+          // 同一份缓存还提供上下文构成与 fold-index 历史；缓存按文件 mtime+size 失效，
+          // 500ms 轮询命中时不重复读取/解析大 full。仅 per-sid 命中才用于 contextViz，绝不拿全局记录冒充本会话。
+          const cached = statusContextVizReader.getSid(sid)
+          const per = cached.exists ? cached.lastFold : null
+          contextViz = cached.viz
           lastFold = per || readJson(join(STATE_DIR, 'last-fold.json'))
           lastFoldPerSession = !!per
         } else {
@@ -1032,6 +1340,7 @@ export default {
         //   （多会话在飞 → 客户端不显示）。带 sid 时该字段恒为 null（per-sid 路径不与它相干，
         //   且省掉每 500ms 一次 readdir）。
         const foldInflightAll = sid ? null : listFoldInflight()
+        const foldErrors = sid ? readFoldErrors(sid) : []
         // v1.10.39：自绘状态行（宿主折叠行已隐藏）
         const memoryInflight = sid ? readMemoryInflight(sid) : null
         const memoryLast = sid ? readMemoryLast(sid) : null
@@ -1068,11 +1377,14 @@ export default {
           lastFoldPerSession, // true = 该会话自己的折叠结果；false 时 lastFold 只是全局回退（小标不据此显示）
           foldInflight, // 「上一轮输出压缩中…」：{ trigger, startedAt, step } | null
           foldInflightAll, // 【无 sid 兜底】不带 ?sessionId= 时 = 全机在飞标记数组（[]/1 项/多项）；带 sid 时 = null
+          foldErrors, // v1.10.85：本会话最近最多 4 条折叠异常 / 拒折记录（只读，错误文本已截断）
           memoryInflight, // 「记忆编译中」：{ startedAt } | null
           memoryLast, // 最近一次记忆编译：{ t, ok, insights, through, model, reason } | null
           consolidate, // 记忆整理：{ auto, idleMs, next, inflight, last } | null（状态条 chip 数据源）
           nativeCompaction, // DSH 原生 compaction 在飞：{ startedAt } | null
           ivr,
+          contextViz, // 上下文构成（上次折叠后转录分类 + 系统提示/头部）与按轮次趋势、按折叠历史；旧数据安全降级
+          foldHistory: contextViz ? contextViz.foldHistory : null, // 与 contextViz.foldHistory 同引用，便于独立消费
           sessions: listSessions(),
           logcompiler: logcompilerSnapshot(), // 「日志编译」区数据源（LOGcompiler 运行时配置）
           timestamp: Date.now(),
@@ -1093,53 +1405,16 @@ export default {
             ...cur,
             enabled: typeof args?.enabled === 'boolean' ? args.enabled : cur.enabled,
             sessions: Array.isArray(args?.sessions) ? args.sessions.filter((x) => typeof x === 'string') : cur.sessions,
-            // v1.5：AI 输出压缩档三态 off|single|double（面板开关写入；缺省保留旧值，无字段=插件默认 off）
-            condense: ['off', 'single', 'double'].includes(args?.condense) ? args.condense : cur.condense,
+            // v1.10.80：旧 condense / prompts / condenseMaxTokens / condenseMinBytes / condenseProvider / condenseModel
+            // 请求字段一律忽略并保持原 control 不变；旧客户端仍收到 ok 响应。
             // A档原型：工具结果结构化折叠（[T]+[V]，toolfold；默认 OFF）。缺省保留旧值。
             toolfoldStructured: typeof args?.toolfoldStructured === 'boolean' ? args.toolfoldStructured : cur.toolfoldStructured,
             // #7 maxtokens：int|null；null=清除覆盖(用内置默认 700/或 env)。显式 set 时校验正数。
             updatedAt: Date.now(),
           }
-          // #7：condenseMaxTokens 显式传 null → 删字段(回默认)；传正整数 → 设值
-          if (args != null && 'condenseMaxTokens' in args) {
-            const v = args.condenseMaxTokens
-            if (v === null || v === '') delete next.condenseMaxTokens
-            else if (typeof v === 'number' && Number.isFinite(v) && v >= 64) next.condenseMaxTokens = Math.floor(v)
-          }
-          // 【取自 RCS-0.1.0 返回包】condenseMinBytes：int>=0（0=不设门槛，每条 [A] 都浓缩）；
-          //   null/'' 显式传 → 删字段(回内置 240)。与 condenseMaxTokens 同为插件热读字段，免重启生效。
-          if (args != null && 'condenseMinBytes' in args) {
-            const v = args.condenseMinBytes
-            if (v === null || v === '') delete next.condenseMinBytes
-            else if (typeof v === 'number' && Number.isFinite(v) && v >= 0) next.condenseMinBytes = Math.floor(v)
-          }
-          // #10 自定义提示词：prompts={single?,keys?}；single/keys 为 ''/null 表示清除该字段(用内置默认)
-          if (args != null && 'prompts' in args) {
-            const pr = args.prompts
-            if (pr === null) delete next.prompts
-            else if (pr && typeof pr === 'object') {
-              const curP = (next.prompts && typeof next.prompts === 'object') ? next.prompts : {}
-              const np = { ...curP }
-              if ('single' in pr) { const s = pr.single; if (typeof s === 'string' && s.trim()) np.single = s.trim(); else delete np.single }
-              if ('keys' in pr) { const k = pr.keys; if (typeof k === 'string' && k.trim()) np.keys = k.trim(); else delete np.keys }
-              if (Object.keys(np).length) next.prompts = np; else delete next.prompts
-            }
-          }
-          // v1.8 浓缩模型（全局覆盖）：显式 provider/model 优先于"跟随会话模型"；
-          // 传 null/'' 表示清除覆盖（回到跟随会话）。二者必须成对，否则忽略（避免半配置）。
-          const hasP = args != null && 'condenseProvider' in args
-          const hasM = args != null && 'condenseModel' in args
-          if (hasP && hasM) {
-            const p = args.condenseProvider
-            const mm = args.condenseModel
-            if (p === null || p === '' || mm === null || mm === '') {
-              delete next.condenseProvider
-              delete next.condenseModel
-            } else {
-              next.condenseProvider = String(p)
-              next.condenseModel = String(mm)
-            }
-          }
+          // [Tgroup] v1.10.84：面板开关 / 白名单变化时同步 control.tgroup（保留未知字段与调参）。
+          const tgNext = tgroupNext(cur, next, args?.tgroupEnabled)
+          if (tgNext !== undefined) next.tgroup = tgNext
           const ok = writeJson(CONTROL_FILE, next)
           sendJson(res, ok ? 200 : 500, { ok, config: readControl() })
         })
@@ -1159,6 +1434,8 @@ export default {
           const mode = String(args?.mode ?? '').trim()
           if (!sid) { sendJson(res, 400, { ok: false, error: 'missing-sessionId' }); return }
           if (!['off', 'single', 'double', 'none'].includes(mode)) { sendJson(res, 400, { ok: false, error: 'bad-mode' }); return }
+          const legacyMode = mode
+          const canonical = mode === 'single' || mode === 'double' ? 'off' : mode // v1.10.80: lossy modes retired; old clients stay compatible
           const cur = readControl() ?? { enabled: false, sessions: [], updatedAt: null }
           const next = { ...cur }
           const n = normSid(sid)
@@ -1170,17 +1447,21 @@ export default {
           for (const k of Object.keys(modes)) {
             if (normSid(k) === n) { key = k; delete modes[k] }
           }
-          if (mode === 'none') {
+          if (canonical === 'none') {
             next.sessions = list.filter((x) => normSid(x) !== n)
           } else {
             next.enabled = true
             if (!list.some((x) => normSid(x) === n)) next.sessions = list.concat(sid)
-            modes[key] = mode
+            modes[key] = 'off' // legacy field retained only so older clients hide the retired picker; plugin ignores it
           }
           next.sessionModes = modes
+          // [Tgroup] v1.10.84：Tgroup 已启用时，单会话加/移出白名单也要同步其 allowSessions。
+          if (cur && tgroupPlainObject(cur.tgroup) && cur.tgroup.enabled === true) {
+            next.tgroup = { ...cur.tgroup, allowSessions: tgroupAllowFromSessions(next.sessions) }
+          }
           next.updatedAt = Date.now()
           const ok = writeJson(CONTROL_FILE, next)
-          sendJson(res, ok ? 200 : 500, { ok, sessionId: sid, mode, config: readControl() })
+          sendJson(res, ok ? 200 : 500, { ok, sessionId: sid, mode: canonical, legacyMode, config: readControl() })
         })
       },
     }))

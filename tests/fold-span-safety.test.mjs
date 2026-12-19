@@ -102,6 +102,26 @@ const own = (host) => host.appended.filter((e) => e.type === "user/message")
 const controlFor = (sid, extra = {}) => ({ enabled: true, sessions: [sid], sessionModes: { [sid]: "off" }, foldMinShadowBytes: 0, segments: false, standalone: false, keepInject: true, transcriptBudgetBytes: 0, ...extra })
 const count = (text, needle) => text.split(needle).length - 1
 
+const addOwnCheckpoint = (host, text) => {
+  const seq = host.addMessage("user", text, "compact-checkpoint")
+  const msg = { role: "user", source: { kind: "compact-checkpoint", plugin: "CONTEXTinjector" }, content: [{ type: "text", text }] }
+  host.events[seq].data = msg
+  host.events[seq].__msg = msg
+  return seq
+}
+const addToolRegistry = (host) => {
+  const seq = host.addMessage("developer", "", "tool-registry")
+  const msg = host.events[seq].data
+  msg.content = [
+    "apply_patch", "cordis_inspect", "cua_run_code", "enter_worktree", "exit_worktree", "wait_agent",
+  ].map((toolName) => ({ type: "tool-addition", toolName })).concat([
+    { type: "tool-removal", toolName: "interrupt_agent" },
+    { type: "tool-removal", toolName: "working_directory" },
+  ])
+  host.events[seq].__msg = msg
+  return seq
+}
+
 test("single-segment + keepInject=true consolidates old checkpoints without duplicating history", async () => {
   const sid = "session-span-single-1"
   writeControl(controlFor(sid))
@@ -294,6 +314,56 @@ test("mid-surface developer/message inside the fold span is rejected and preserv
   assert.ok(host.nodes.includes(dev), "developer instruction must stay intact")
 })
 
+test("tool-registry block with extra fields is not eligible for fold-through", async () => {
+  const sid = "session-span-tool-registry-extra-16"
+  writeControl(controlFor(sid))
+  const host = makeHost(sid)
+  host.addMessage("system", "SYSTEM-HEAD")
+  host.addMessage("user", "Q-ONE", "user")
+  host.addMessage("assistant", "A-ONE", "model")
+  host.turnEnd(1)
+  await waitFor(() => own(host).length === 1)
+  const before = host.appended.length
+
+  const dev = host.addMessage("developer", "", "tool-registry")
+  const msg = host.events[dev].data
+  msg.content = [{ type: "tool-addition", toolName: "apply_patch", text: "HIDDEN-DEVELOPER-TEXT-POLICY" }]
+  host.events[dev].__msg = msg
+  host.addMessage("user", "Q-TWO", "user")
+  host.addMessage("assistant", "A-TWO", "model")
+  host.turnEnd(2)
+  await sleep(900)
+
+  assert.equal(own(host).length, 1, "extra fields can smuggle text and must stay protected")
+  assert.equal(host.appended.length, before, "no compaction event may be written")
+  assert.ok(host.nodes.includes(dev), "the non-canonical developer node must remain on the surface")
+})
+
+test("tool-registry additions are protected when the referenced header declares deferred tools", async () => {
+  const sid = "session-span-tool-registry-deferred-17"
+  writeControl(controlFor(sid))
+  const host = makeHost(sid)
+  host.addMessage("system", "SYSTEM-HEAD")
+  host.addMessage("user", "Q-ONE", "user")
+  host.addMessage("assistant", "A-ONE", "model")
+  host.turnEnd(1)
+  await waitFor(() => own(host).length === 1)
+  const before = host.appended.length
+
+  const dev = addToolRegistry(host)
+  const headerSeq = 90000
+  host.events[headerSeq] = { seq: headerSeq, type: "request/header", data: { header: { tools: [{ name: "deferred_tool", deferLoading: true }] } } }
+  host.events[dev].data.headerSeq = headerSeq
+  host.addMessage("user", "Q-TWO", "user")
+  host.addMessage("assistant", "A-TWO", "model")
+  host.turnEnd(2)
+  await sleep(900)
+
+  assert.equal(own(host).length, 1, "deferred tools must not lose their activation update")
+  assert.equal(host.appended.length, before, "no compaction event may be written")
+  assert.ok(host.nodes.includes(dev), "the tool-registry update must stay on the surface for deferred routes")
+})
+
 test("no last-fold proof: a seeded multi-segment history keeps every old segment through the next fold", async () => {
   const sid = "session-span-nolastfold-8"
   writeControl(controlFor(sid, { transcriptBudgetBytes: 400000 }))
@@ -445,3 +515,173 @@ test("non-fresh single-mode active baseline also refuses to replace retained raw
   for (const s of [head, retained, active]) assert.ok(host.nodes.includes(s), "surface intact: " + s)
 })
 
+test("tool-registry developer/message inside a fold span is folded through without a gap", async () => {
+  const sid = "session-span-tool-registry-13"
+  writeControl(controlFor(sid))
+  const host = makeHost(sid)
+  const head = host.addMessage("system", "SYSTEM-HEAD")
+  host.addMessage("user", "Q-ONE", "user")
+  host.addMessage("assistant", "A-ONE", "model")
+  host.turnEnd(1)
+  await waitFor(() => own(host).length === 1)
+
+  const dev = addToolRegistry(host)
+  host.addMessage("user", "Q-TWO", "user")
+  host.addMessage("assistant", "A-TWO", "model")
+  host.turnEnd(2)
+  await waitFor(() => own(host).length === 2)
+
+  assert.equal(own(host).length, 2, "second fold must commit through the tool-registry node")
+  const summary = host.appended.filter((e) => e.type === "compaction/summary").at(-1)
+  assert.ok(summary.data.shadowedSeqs.includes(dev), "the developer node stays inside the declared shadowed span")
+  const replace = own(host).at(-1)
+  assert.ok(replace.meta.sourceEventSeqs.includes(dev), "sourceEventSeqs must include the developer node too")
+  assert.ok(!host.nodes.includes(dev), "the folded tool-registry node is replaced, not leaked as a stale surface node")
+  const remaining = host.nodes.filter((s) => host.events[s]?.data?.source?.plugin === "CONTEXTinjector")
+  assert.equal(remaining.length, 1, "single-segment mode leaves one authoritative checkpoint")
+  assert.ok(host.nodes.includes(head))
+  const text = host.events[remaining[0]].data.content[0].text
+  for (const s of ["Q-ONE", "A-ONE", "Q-TWO", "A-TWO"]) assert.equal(count(text, s), 1, s)
+})
+
+test("tool-registry developer/message with a text block remains protected", async () => {
+  const sid = "session-span-tool-registry-text-14"
+  writeControl(controlFor(sid))
+  const host = makeHost(sid)
+  host.addMessage("system", "SYSTEM-HEAD")
+  host.addMessage("user", "Q-ONE", "user")
+  host.addMessage("assistant", "A-ONE", "model")
+  host.turnEnd(1)
+  await waitFor(() => own(host).length === 1)
+  const before = host.appended.length
+
+  const dev = host.addMessage("developer", "DEV-INSTRUCTIONS", "tool-registry")
+  host.addMessage("user", "Q-TWO", "user")
+  host.addMessage("assistant", "A-TWO", "model")
+  host.turnEnd(2)
+  await sleep(900)
+
+  assert.equal(own(host).length, 1, "a text-bearing developer node is not eligible for tool-registry fold-through")
+  assert.equal(host.appended.length, before, "no compaction event may be written")
+  assert.ok(host.nodes.includes(dev), "developer instruction must stay intact")
+})
+
+test("legacy multi-checkpoint layout with raw gaps keeps incremental segments and folds only the new tail", async () => {
+  const sid = "session-legacy-segments-15"
+  writeControl(controlFor(sid, { transcriptBudgetBytes: 400000 }))
+  const host = makeHost(sid)
+  const head = host.addMessage("system", "SYSTEM-HEAD")
+  const own1 = addOwnCheckpoint(host, "[ROUND] 1\n[U] OLD-SEG-ONE")
+  const rawGap = host.addMessage("user", "RAW-GAP-USER", "user")
+  const own2 = addOwnCheckpoint(host, "[ROUND] 2\n[U] OLD-SEG-TWO")
+  const memory = host.addMessage("user", "MEMORY-AFTER-OWN", "plugin:MEMORY")
+  const dev = addToolRegistry(host)
+  host.addMessage("user", "NEW-QUESTION", "user")
+  host.addMessage("assistant", "NEW-ANSWER", "model")
+  host.turnEnd(1)
+  await waitFor(() => own(host).length === 1)
+
+  assert.equal(own(host).length, 1, "legacy compatibility must fold the new tail instead of stalling on uncovered raw")
+  for (const s of [head, own1, rawGap, own2, memory]) assert.ok(host.nodes.includes(s), "legacy prefix/raw gap must stay untouched: " + s)
+  assert.ok(!host.nodes.includes(dev), "new tool-registry node is folded through")
+  const remaining = host.nodes.filter((s) => host.events[s]?.data?.source?.plugin === "CONTEXTinjector")
+  assert.equal(remaining.length, 3, "two old incremental segments remain plus one new incremental segment")
+  const added = own(host)[0].seq
+  const newText = host.events[added].data.content[0].text
+  for (const s of ["OLD-SEG-ONE", "OLD-SEG-TWO"]) assert.equal(count(newText, s), 0, "new segment must not re-embed old segments: " + s)
+  for (const s of ["NEW-QUESTION", "NEW-ANSWER"]) assert.equal(count(newText, s), 1, s)
+  const joined = remaining.map((s) => host.events[s].data.content[0].text).join("\n")
+  for (const s of ["OLD-SEG-ONE", "OLD-SEG-TWO", "NEW-QUESTION", "NEW-ANSWER"]) assert.equal(count(joined, s), 1, "combined transcript: " + s)
+  assert.equal(count(joined, "RAW-GAP-USER"), 0, "raw gap remains raw, not duplicated into transcript")
+  const summary = host.appended.filter((e) => e.type === "compaction/summary").at(-1)
+  assert.ok(summary.data.shadowedSeqs.includes(dev))
+  for (const s of [own1, rawGap, own2, memory]) assert.ok(!summary.data.shadowedSeqs.includes(s), "legacy node must stay outside replace span: " + s)
+})
+
+function addSystemPromptDelta(host, body = 'UPDATED-CUA-INSTRUCTIONS-UNIQUE') {
+  const seq = host.addMessage("system", "", "system-prompt")
+  const msg = host.events[seq].data
+  msg.source = { kind: "system-prompt", sections: [{ name: "computer-use:dsh-cua", order: 3000, state: "active", contentIndex: 1, noticeIndex: [0] }] }
+  msg.content = [
+    { type: "text", text: "The following replaces the earlier instructions from computer-use:dsh-cua." },
+    { type: "text", text: body },
+  ]
+  host.events[seq].__msg = msg
+  return seq
+}
+
+test('structured active-only system-prompt delta folds through without a span gap', async () => {
+  const sid = "session-span-system-delta-16"
+  writeControl(controlFor(sid))
+  const host = makeHost(sid)
+  const head = host.addMessage("system", "SYSTEM-HEAD")
+  host.addMessage("user", "Q-ONE", "user")
+  host.addMessage("assistant", "A-ONE", "model")
+  host.turnEnd(1)
+  await waitFor(() => own(host).length === 1)
+
+  const delta = addSystemPromptDelta(host)
+  host.addMessage("user", "Q-TWO", "user")
+  host.addMessage("assistant", "A-TWO", "model")
+  host.turnEnd(2)
+  await waitFor(() => own(host).length === 2)
+
+  assert.equal(own(host).length, 2, "second fold must commit through the legal system-prompt delta")
+  const summary = host.appended.filter((e) => e.type === "compaction/summary").at(-1)
+  assert.ok(summary.data.shadowedSeqs.includes(delta), "delta stays inside the declared exact shadowed span")
+  const replace = own(host).at(-1)
+  assert.ok(replace.meta.sourceEventSeqs.includes(delta), "sourceEventSeqs must cover the delta too")
+  assert.ok(!host.nodes.includes(delta), "delta is replaced together with its span")
+  assert.ok(host.nodes.includes(head), "protected system head remains")
+  const remaining = host.nodes.filter((s) => host.events[s]?.data?.source?.plugin === "CONTEXTinjector")
+  assert.equal(remaining.length, 1, "single-segment mode leaves one authoritative checkpoint")
+  const text = host.events[remaining[0]].data.content[0].text
+  for (const s of ["Q-ONE", "A-ONE", "Q-TWO", "A-TWO"]) assert.equal(count(text, s), 1, s)
+  assert.equal(count(text, "UPDATED-CUA-INSTRUCTIONS-UNIQUE"), 0, "RCS must not transcribe system instructions as chat history")
+})
+
+test('system-prompt delta validator is fail-closed for reset/full, retired, extra keys and incomplete attribution', () => {
+  const base = () => ({
+    role: "system",
+    source: { kind: "system-prompt", sections: [{ name: "computer-use:dsh-cua", order: 3000, state: "active", contentIndex: 1, noticeIndex: [0] }] },
+    content: [{ type: "text", text: "replacement notice" }, { type: "text", text: "updated instructions" }],
+  })
+  assert.equal(mod.isSystemPromptDelta(base()), true)
+  const bad = []
+  let m = base(); m.source.reset = true; bad.push(m)
+  m = base(); m.source.complete = true; bad.push(m)
+  m = base(); m.source.sections[0].state = "retired"; delete m.source.sections[0].order; bad.push(m)
+  m = base(); m.source.sections[0].extra = 1; bad.push(m)
+  m = base(); m.source.sections = []; bad.push(m)
+  m = base(); m.content = [{ type: "text", text: "only" }]; bad.push(m)
+  m = base(); m.content.push({ type: "text", text: "unattributed" }); bad.push(m)
+  m = base(); m.content[0] = { type: "tool-call", text: "x" }; bad.push(m)
+  m = base(); m.content[0].payload = "extra"; bad.push(m)
+  m = base(); delete m.source.sections[0].contentIndex; bad.push(m)
+  for (const x of bad) assert.equal(mod.isSystemPromptDelta(x), false, JSON.stringify(x))
+})
+
+test('rawBackfillResolver requires positional proof, maps only missing old rows, and ignores trailing new rows', () => {
+  const sid = "session-backfill-17"
+  const rawDir = join(stateDir, ".ctxinjector", "raw")
+  mkdirSync(rawDir, { recursive: true })
+  const mkRaw = (seq, text) => JSON.stringify({ seq, msg: { role: "tool", toolCallId: "c" + seq, source: { kind: "tool" }, content: [{ type: "text", text }] } })
+  writeFileSync(join(rawDir, "session-backfill-17.jsonl"), [mkRaw(1, "one"), mkRaw(2, "two")].join("\n") + "\n")
+  const row = (raw, text) => "[T] shell|pwsh|-|OK|P2|cmd=x|exit=0|out_n=20|head=\"" + text + "\"" + (raw ? "|raw=" + raw : "")
+  const transcript = ["[ROUND] 1", row(1, "one"), "[T] subagent | agent-1 | OK", "[V] RELAY-TEXT-IS-NOT-RAW-TOOL", row(null, "two"), "[ROUND] 2", row(3, "three")].join("\n")
+  const cache = {}
+  const resolver = mod.rawBackfillResolver(rawDir, sid, transcript, cache)
+  assert.equal(typeof resolver, "function")
+  assert.equal(resolver(null, 1), null, "already-pointed row is not remapped")
+  assert.equal(resolver(null, 2), null, "subagent relay [T] row is not mapped to a raw tool slot")
+  assert.equal(resolver(null, 4), 2, "missing pointer of the second real tool row maps to raw seq 2 (relay did not shift alignment)")
+  assert.equal(resolver(null, 6), null, "trailing new tool row after raw log is ignored")
+  // existing pointer mismatch => disable entirely
+  const mismatch = ["[ROUND] 1", row(2, "one"), row(null, "two")].join("\n")
+  assert.equal(mod.rawBackfillResolver(rawDir, sid, mismatch, {}), null)
+  // no existing proof pointer => refuse migration
+  const noProof = ["[ROUND] 1", row(null, "one"), row(null, "two")].join("\n")
+  assert.equal(mod.rawBackfillResolver(rawDir, sid, noProof, {}), null)
+  // raw log has more tool records than transcript => refuse
+  assert.equal(mod.rawBackfillResolver(rawDir, sid, ["[ROUND] 1", row(1, "one")].join("\n"), {}), null)
+})

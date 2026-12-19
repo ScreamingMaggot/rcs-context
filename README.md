@@ -50,7 +50,7 @@ RCS 用三件事同时处理它们：**折叠**（省窗口）、**外置推理*
 
 | 插件 | 作用 | 默认 | 解决的问题 |
 |---|---|---|---|
-| **CONTEXTinjector** | 工具结果折叠、语义压缩、值保真提取 | 关（按会话启用） | 窗口被工具日志吃满 |
+| **CONTEXTinjector** | 工具结果无损折叠（结构化短行 + 值保真）、可选旧轮工具组整理 | 关（按会话启用） | 窗口被工具日志吃满 |
 | **EXTREASON** | 只读子代理先核实（记忆/转录/文件/网页），主模型再动手 | 开 | 主模型空转、返工 |
 | **LOGcompiler** | 转录日志，完整记录会话事件流 | 开 | 事后复盘与证据回溯 |
 | **memory.mjs** | 外部记忆：SQLite + 中文检索 + 分层加载 + 生命周期 + 受控写入 | 关 | 跨会话失忆、重复交代 |
@@ -101,28 +101,21 @@ powershell -ExecutionPolicy Bypass -File ./install.ps1
 
 装完 **重启 `dsh web`**（客户端插件按名缓存，刷新页面不够），会话侧边栏会出现「注入」和「记忆」两个 tab。
 
-## 折叠档位与成本
+## 折叠方式与成本
 
-在会话输入框上方的 dock 或「注入」tab 里按会话选档：
+在 `$DSH_HOME/state-compiler/control.json` 的 **`enabled`** 是折叠总闸，**`sessions`** 是参与折叠的会话白名单。日常在会话侧边栏的「注入」面板里操作即可（旧版输入框上方的档位 dock 已移除；旧的单/双压缩档位与 `[A]` 改写已下线，历史 `[A]` 行保持原样）：
 
-| 档位 | 做什么 | 模型调用 | 适用 |
+| 开关（注入面板） | 作用 | 模型调用 | 默认 |
 |---|---|---|---|
-| **工具折叠**（无损） | 纯规则：`[T]` 工具结果压成一行，`[V]` 抽取值 | 0 次 | 默认，零成本零风险 |
-| **单压缩** | 每轮把本轮的回复与工具输出交给轻模型压一遍 | 1 次/轮 | 绝大多数长会话（**推荐**） |
-| **双压缩** | 两遍压缩，更短、更慢、更贵 | 2 次/轮 | 极长会话、窗口特别紧 |
+| **开关（顶部）** + **本会话：关 / 工具折叠** | 总闸与逐会话白名单。关掉某会话只停止以后的折叠，不改写既有历史。 | 0 次 | 总闸关 |
+| **工具结果结构化折叠（实验）** | 纯规则把工具结果写成带动作、目标、状态、等级与关键字段的 `[T]` 行，并附 `[V]` 值保真行（退出码、错误码/首行错误、有界预览）。关闭时退回简单 `[T]` 行。只影响之后新转录的行。 | 0 次 | 关 |
+| **旧轮工具组整理 Tgroup（实验）** | 在确定性折叠后**仍超预算**时，把最早一个严格可证明的旧轮的全部 `[T]` 行替换成一条 `[Tgroup]`：保存该轮骨架/哈希摘要与模型写的简短整理，成员原文仍可用 `transcript_expand` 取回。仅白名单会话、每个折叠至多 1 次会话模型调用（`reasoningEffort:"off"`、无工具、60 s 墙钟、输入上限 256 KiB、输出上限 4096 token）；响应、哈希或净节省（≥128 B）任一校验不过就整轮原样回退，不重试、不换路。 | 至多 1 次/折（仅触发时） | 关 |
 
-压缩模型建议指向**廉价或本地**模型，别用主模型：
+Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支持显式 `reasoningEffort:"off"`（可在 profile 的 `reasoningEfforts` 中声明）；不支持时按失败处理并回退 baseline。它不做整段对话重写，也不产生普通工具折叠的开销，只在确定性折叠仍不够时补一个旧轮的整理。子代理会话、缺 raw 锚点的轮、合成工具行、待回填的 `PENDING` 行等都会保守跳过。
 
-```json
-// $DSH_HOME/state-compiler/control.json
-{ "condenseProvider": "ollama", "condenseModel": "qwen3:4b-instruct-2507-q4_K_M" }
-```
+面板同时把状态刷新失败、操作失败、后台折叠异常、内容核对不一致、模型调用失败与最近跳过原因集中显示在页面上；技术细节在悬浮提示与「技术细节」中查看。折叠在每轮结束后后台触发（约 400 ms 去抖），下一轮开始前的 `agent/pre-step` 会等待在飞折叠，默认 3 s 超时闸，超时先放行、后台继续。
 
-本机实测用的就是 `opencode-go / deepseek-v4.1-flash`（快而便宜）。弱模型压缩率略低、单次 7–15 s，**失败一律无损回退**，不影响档案完整性。
-
-> 折叠在 `agent/pre-step` 阻塞 join（3 s 超时闸），保证每轮都吃到压缩收益；超时则放行、后台继续。
-
-## 转录行与回取（`[T]` / `transcript_expand`）
+## 转录行与回取（`[T]` / `[Tgroup]` / `transcript_expand`）
 
 折叠之后，模型看到的工具痕迹是**一行**一条：
 
@@ -137,7 +130,10 @@ powershell -ExecutionPolicy Bypass -File ./install.ps1
 - **未落盘 ≠ 失败**：raw 落盘是异步的，行渲染时该 seq 可能还没 flush，回执为 `seq-not-in-raw` 且带 `pending:true`；这类行记中性状态 `PENDING`，稍后重取即可，不该与业务失败同权重。
 - **回取**：`transcript_expand(seq)` 从 `raw/<sid>.jsonl` 取回该 seq 的原文（只读、按 session 隔离）。工具注册走 generator 持有器——`ctx.effect(() => dispose())` 会**立即执行**并当成 disposer，等于"注册完立刻注销"，这是"register 不抛错、工具却始终不在模型可见表里"的真正原因。
 
-`[T]` 行契约由 `tests/transcript-row-contract.test.mjs`、`tests/transcript-row-replay.test.mjs`（含"旧版 vs 新版"的同一份存证回放）、`tests/transcript-pending-row.test.mjs`、`tests/tool-registration-visible.test.mjs` 钉住。
+- **多成员回取**：`transcript_expand` 在旧 `seq` 之外支持 `seqs`（1–24 个 raw seq）或 `group`（`[Tgroup]` 的组 id）。多成员按页返回：每页最多 24 个成员、12000 字符，成员正文过长会携带 `nextCursor`，用 `cursor` 续页；只读、按会话隔离。`group` 索引仅在成功提交后写入，若与最新折叠基线不一致或缺失则拒绝，此时仍可用显式 `seqs` 从 raw 取回。
+- **`[Tgroup]` 是派生整理，不是原文**：其中 `analysis` 是模型生成、标记为不可信派生内容且经过长度/字节校验的摘要；精确内容以 raw 原文为准。持久化 `[Tgroup]` 出现后，旧的无指针 `[T]` 行位置回填会被禁用（fail-closed）。
+
+`[T]`/`[Tgroup]` 行契约由 `tests/transcript-row-contract.test.mjs`、`tests/tgroup-*.test.mjs`、`tests/transcript-row-replay.test.mjs`（含"旧版 vs 新版"的同一份存证回放）、`tests/transcript-pending-row.test.mjs`、`tests/tool-registration-visible.test.mjs` 等钉住。
 
 ## 外部记忆
 
@@ -186,7 +182,7 @@ web/                      插件本体（折叠 / 转录 / 外置推理 / 记忆
 condense/                 共享压缩器与分型
 toolfold/                 结构化工具折叠（A 档）
 contextinjector-webui/    WebUI 面板（注入 / 记忆两 tab）
-tests/                    回归测试（76 套 / 2257 断言）
+tests/                    回归测试（96 个测试文件；node --test tests/*.test.mjs）
 tools/                    辅助脚本（会话经济性复算 session-econ.mjs、成本标定、提示面测量）
 docs/                     机制说明、性能基线、面板差距
 install.ps1 uninstall.ps1 install.cmd   安装与卸载
