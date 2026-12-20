@@ -145,15 +145,16 @@ test('group selector: index is validated against committed last-fold.full; missi
   const built = Tg.buildTgroupSkeleton({ round: 1, turn: 10, events })
   assert.equal(built.ok, true, JSON.stringify(built))
   const a = Tg.createTgroupAnalysis({ text: '历史工具组摘要', provider: 'fake', model: 'm' })
-  const line = Tg.formatTgroupLine(built, a.analysis).line
+  const line = Tg.formatTgroupLine(built, a.analysis, { wireVersion: 2 }).line
   const lf = { full: '[ROUND] 1\n[U] human question\n' + line + '\n[ROUND] 2\n[U] next' }
   writeFileSync(join(lastFoldDir, sid + '.json'), JSON.stringify(lf))
-  const wr = Rt.writeTgroupIndex(indexDir, sid, { g: built.g, round: built.round, turn: built.turn, raw: built.raw, skeleton_sha256: built.skeletonSha256, feed_sha256: built.feedSha256, line })
+  assert.equal(Tg.parseTgroupLine(line).wireVersion, 2)
+  const wr = Rt.writeTgroupIndex(indexDir, sid, { g: built.v2.g, round: built.round, turn: built.turn, raw: built.raw, skeleton_sha256: built.v2.skeletonSha256, feed_sha256: built.feedSha256, line })
   assert.equal(wr.ok, true, JSON.stringify(wr))
   // group page 1
-  const p1 = await tool.execute({ group: built.g, sid }, exec)
+  const p1 = await tool.execute({ group: built.v2.g, sid }, exec)
   assert.equal(p1.ok, true, JSON.stringify(p1))
-  assert.equal(p1.mode, 'group'); assert.equal(p1.group, built.g)
+  assert.equal(p1.mode, 'group'); assert.equal(p1.group, built.v2.g)
   assert.ok(p1.pageChars <= Tg.MULTI_PAGE_MAX_CHARS)
   // traverse all pages
   const got = new Map(); let page = p1; let guard = 0
@@ -161,7 +162,7 @@ test('group selector: index is validated against committed last-fold.full; missi
     for (const m of page.members) got.set(m.seq, (got.get(m.seq) ?? '') + m.text)
     if (!page.nextCursor) break
     assert.ok(++guard < 100)
-    page = await tool.execute({ group: built.g, cursor: page.nextCursor, sid }, exec)
+    page = await tool.execute({ group: built.v2.g, cursor: page.nextCursor, sid }, exec)
     assert.equal(page.ok, true)
   }
   assert.deepEqual([...got.keys()].sort((x, y) => x - y), built.raw)
@@ -172,13 +173,13 @@ test('group selector: index is validated against committed last-fold.full; missi
   assert.equal((await tool.execute({ group: 'tg1-ffffffffffffffff', sid }, exec)).error, 'group-not-indexed')
   // stale: last-fold no longer contains the group line
   writeFileSync(join(lastFoldDir, sid + '.json'), JSON.stringify({ full: '[ROUND] 1\n[U] replaced' }))
-  assert.equal((await tool.execute({ group: built.g, sid }, exec)).error, 'group-index-stale')
+  assert.equal((await tool.execute({ group: built.v2.g, sid }, exec)).error, 'group-index-stale')
   // restore; tamper index raw list -> stale/invalid
   writeFileSync(join(lastFoldDir, sid + '.json'), JSON.stringify(lf))
-  const fp = Rt.tgroupIndexPath(indexDir, sid, built.g)
+  const fp = Rt.tgroupIndexPath(indexDir, sid, built.v2.g)
   const ent = JSON.parse((await import('node:fs')).readFileSync(fp, 'utf8'))
   writeFileSync(fp, JSON.stringify({ ...ent, raw: ent.raw.slice(0, -1) }))
-  const tampered = await tool.execute({ group: built.g, sid }, exec)
+  const tampered = await tool.execute({ group: built.v2.g, sid }, exec)
   assert.equal(tampered.ok, false)
   assert.ok(['group-index-stale', 'group-index-invalid'].includes(tampered.error), tampered.error)
 })

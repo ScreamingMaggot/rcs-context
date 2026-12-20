@@ -74,7 +74,7 @@ test('config defaults, validation and gate', () => {
     { enabled: true, maxCallsPerFold: 2 },
     { enabled: true, maxCallsPerFold: 0 },
     { enabled: true, maxInputUtf8Bytes: 4095 },
-    { enabled: true, maxInputUtf8Bytes: 524289 },
+    { enabled: true, maxInputUtf8Bytes: 600001 },
     { enabled: true, maxInputUtf8Bytes: 4096.5 },
     { enabled: true, maxOutputTokens: 1023 },
     { enabled: true, maxOutputTokens: 8193 },
@@ -90,6 +90,9 @@ test('config defaults, validation and gate', () => {
     assert.equal(v.enabled, false)
     assert.equal(v.config.enabled, false)
   }
+  const maxCap = tg.validateTgroupConfig({ enabled: true, allowSessions: ['sid-A'], maxInputUtf8Bytes: 600000 })
+  assert.equal(maxCap.ok, true)
+  assert.equal(maxCap.config.maxInputUtf8Bytes, 600000)
   const okCfg = { enabled: true, allowSessions: ['sid-A'], maxInputUtf8Bytes: 4096, maxOutputTokens: 1024, maxWallMs: 5000, minNetSavingBytes: 48 }
   assert.equal(tg.validateTgroupConfig(okCfg).ok, true)
   const on = tg.tgroupGate({ tgroup: okCfg, sid: 'sid-A', sessionGate: 'on', env: {} })
@@ -302,16 +305,30 @@ test('strict model response parser and analysis limits', () => {
   assert.equal(r.ok, false); assert.equal(r.error, 'control-in-analysis')
   r = tg.parseTgroupModelResponse('{"round":2,"analysis":"a' + BS + 'uD800"}', 2)
   assert.equal(r.ok, false); assert.equal(r.error, 'lone-surrogate')
-  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: 'a'.repeat(360) }), 2)
+  // v1.10.87: generous analysis cap 2048 code points / 8192 UTF-8 bytes (was 360/1440).
+  assert.equal(tg.ANALYSIS_MAX_CODE_POINTS, 2048)
+  assert.equal(tg.ANALYSIS_MAX_UTF8_BYTES, 8192)
+  assert.ok(tg.TGROUP_SYSTEM_PROMPT.includes('2048 Unicode code points'))
+  assert.ok(tg.TGROUP_SYSTEM_PROMPT.includes('8192 UTF-8 bytes'))
+  // Real production responses that failed only the old 360 cap (~300-500 code points) now pass.
+  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: '摘要' + '工'.repeat(598) }), 2)
+  assert.equal(r.ok, true, r.error)
+  assert.equal(tg.codePointLength(r.analysis), 600)
+  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: 'a'.repeat(2048) }), 2)
   assert.equal(r.ok, true)
-  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: 'a'.repeat(361) }), 2)
+  assert.equal(tg.codePointLength(r.analysis), 2048)
+  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: 'a'.repeat(2049) }), 2)
   assert.equal(r.ok, false); assert.equal(r.error, 'analysis-too-long')
-  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: '😀'.repeat(360) }), 2)
+  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: '😀'.repeat(2048) }), 2)
   assert.equal(r.ok, true)
-  assert.equal(tg.codePointLength(r.analysis), 360)
-  assert.equal(tg.utf8Bytes(r.analysis), 1440)
-  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: '😀'.repeat(361) }), 2)
+  assert.equal(tg.codePointLength(r.analysis), 2048)
+  assert.equal(tg.utf8Bytes(r.analysis), 8192)
+  assert.equal(tg.utf8Bytes(r.analysis) <= tg.ANALYSIS_MAX_UTF8_BYTES, true)
+  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: '😀'.repeat(2049) }), 2)
   assert.equal(r.ok, false); assert.equal(r.error, 'analysis-too-long')
+  // Existing strict checks still apply at the new boundary.
+  r = tg.parseTgroupModelResponse(JSON.stringify({ round: 2, analysis: 'a'.repeat(1000) + '\n' + 'b'.repeat(1000) }), 2)
+  assert.equal(r.ok, false); assert.equal(r.error, 'control-in-analysis')
   r = tg.parseTgroupModelResponse(null, 2)
   assert.equal(r.ok, false); assert.equal(r.error, 'response-not-string')
 })
@@ -437,8 +454,10 @@ test('line parser and object validator detect tampering, noncanonical forms and 
   fails('analysis extra', mk(o), 'analysis-keys')
   o = clone(); o.extra = 1
   fails('top extra', mk(o), 'keys')
-  o = clone(); o.v = 2
+  o = clone(); o.v = 3
   fails('version', mk(o), 'bad-version')
+  o = clone(); o.v = 2
+  fails('v2 marker on v1-shaped object', mk(o), 'keys')
   fails('status PENDING', line.replace('"FAIL",1,"E_FAIL"', '"PENDING",1,"E_FAIL"'), 'invalid-status')
   o = clone(); const reordered = { g: o.g, v: o.v }; for (const k of Object.keys(o)) if (!(k in reordered)) reordered[k] = o[k]
   fails('top key order', mk(reordered), 'key-order')

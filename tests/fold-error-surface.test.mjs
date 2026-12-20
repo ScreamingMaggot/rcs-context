@@ -13,7 +13,7 @@ const client = readFileSync(join(root, 'contextinjector-webui', 'lib', 'client.j
 const host = readFileSync(join(root, 'contextinjector-webui', 'lib', 'index.mjs'), 'utf8')
 
 test('① foldBody 不再调用 [A] 压缩，也不再有 no-mode 门控', () => {
-assert.match(plugin, /const PLUGIN_VERSION = 'v1\.10\.85/)
+assert.match(plugin, /const PLUGIN_VERSION = 'v1\.10\.90/)
   assert.doesNotMatch(plugin, /applyCondense\(newRows/)
   assert.doesNotMatch(plugin, /const mode = condenseMode\(gate, ctrl, sid\)/)
   assert.doesNotMatch(plugin, /no-mode skip trigger/)

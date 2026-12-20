@@ -220,11 +220,12 @@ test('config/gate/baseline-met/kill-switch/route/call exception all fall back wi
   res = await run(dir, sid, { rawRows, baselineText: baselineWithGroup, callModel: call })
   assert.equal(call.calls.length, 0); assert.equal(res.report.reason, 'no-eligible-round')
   assert.ok(res.report.skipped.some((s) => s.reason === 'already-has-tgroup'))
-  // net saving below threshold -> fallback (tiny baseline where group is bigger)
+  // v1.10.88 pre-call guard: tiny baseline where even a 1-char Tgroup cannot meet threshold -> zero-call skip.
   const tiny = ['[ROUND] 1', '[U] QUESTION-10', '[T] read | x | ERR | raw=12', '[T] read | y | ERR | raw=13', '[ROUND] 2', '[U] QUESTION-110', '[T] read | z | ERR | raw=112'].join('\n')
   call = makeCallModel({ round: 1 })
   res = await run(dir, sid, { rawRows, baselineText: tiny, callModel: call, cfg: { minNetSavingBytes: 4096 } })
-  assert.equal(res.applied, false); assert.equal(res.text, tiny); assert.equal(res.report.status, 'fallback'); assert.match(res.report.reason, /insufficient-net-saving/)
+  assert.equal(res.applied, false); assert.equal(res.text, tiny); assert.equal(call.calls.length, 0); assert.equal(res.report.status, 'skipped'); assert.equal(res.report.reason, 'not-profitable')
+  const np = res.report.skipped.find((s) => s.round === 1 && s.reason === 'not-profitable'); assert.ok(np && np.maxPossibleSavingBytes < 4096)
 })
 
 test('tgroupModelCall: one stream attempt, explicit reasoningEffort off, no tools; stop/error/timeout/empty mapping', async () => {
@@ -261,7 +262,10 @@ test('tgroupModelCall: one stream attempt, explicit reasoningEffort off, no tool
   assert.equal(beh.req.reasoningEffort, 'off'); assert.equal(beh.req.temperature, 0); assert.equal(beh.req.maxTokens, 4096)
   assert.equal(beh.req.provider, 'fake'); assert.equal(beh.req.model, 'fake-model'); assert.equal(beh.req.purpose, 'compaction')
   assert.equal(beh.req.messages.length, 1); assert.equal(beh.req.messages[0].role, 'user'); assert.equal(beh.req.messages[0].content[0].text, 'USER')
-  assert.equal(beh.req.system, 'SYS'); assert.ok(!('tools' in beh.req)); assert.equal(beh.req.sessionId, 'session-abc')
+  assert.equal(beh.req.system, 'SYS'); assert.ok(!('tools' in beh.req))
+  // v1.10.86: the auxiliary call must never present the live host session id to llm/stream listeners.
+  assert.equal(beh.req.sessionId, 'rcs-tgroup-aux-session-abc')
+  assert.notEqual(beh.req.sessionId, 'session-abc')
   assert.equal(r.finish.kind, 'stop')
 
   beh = { type: 'error', reqs: [] }
@@ -368,10 +372,59 @@ test('image-only raw tool result feeds exact rawMessageText metadata JSON; R tex
   assert.ok(captured.user.includes('image/png') && captured.user.includes('iVBORw0KGgo='), 'metadata JSON must be in the feed/prompt')
   const parsed = Tg.parseTgroupLine(res.group.line)
   assert.equal(parsed.ok, true)
-  const rTuples = parsed.value.ev.filter((e) => e[0] === 'R')
-  assert.equal(rTuples.length, 3)
-  for (const t of rTuples) assert.equal(t[8], Tg.sha16Hex(expected), 'R text_sha16 must bind metadata JSON exactly')
+  // v2 deliberately does not repeat per-event text hashes: feed_sha256 binds the full projected feed
+  // (including this exact metadata JSON), and skeleton_sha256 binds feed_sha256 plus the compact events.
+  assert.equal(parsed.wireVersion, 2)
+  assert.equal(parsed.value.v, 2)
+  assert.equal(parsed.value.raw.length, 3)
+  assert.equal(parsed.value.calls.length, 3)
+  assert.equal(parsed.value.tools.read, 3)
+  assert.equal(parsed.g, res.report.g)
+  assert.equal(parsed.skeletonSha256, res.report.skeleton_sha256)
+  assert.equal(parsed.feedSha256, res.report.feed_sha256)
+  assert.equal(JSON.parse(res.group.line.slice(Tg.TGROUP_PREFIX.length)).v, 2)
+  assert.equal(Object.prototype.hasOwnProperty.call(JSON.parse(res.group.line.slice(Tg.TGROUP_PREFIX.length)), 'raw'), false)
   assert.equal(res.text.includes('line1 line2'), true, 'baseline [U] stays inline-normalized and is anchor-matched')
 })
 
 test.after(() => { try { rmSync(root, { recursive: true, force: true }) } catch {} })
+
+
+test('tgroupModelCall: synthetic auxiliary session id avoids checkpoint-policy flush deadlock', async () => {
+  // Regression for the real-host hang (v1.10.85 production, 3895a619): dsh-session-checkpoint-policy's
+  // llm/stream waterfall awaits ctx.sessions.flush(session) before the first chunk whenever options.sessionId
+  // names a live session. RCS's own session/flush handler (v1.10.83) awaits the in-flight fold, which is the
+  // fold waiting for this very model call -> circular wait until maxWallMs (observed 60s/120s WALL_TIMEOUT;
+  // direct provider probe with the same route/body finished in ~4.5s). Here a fake live-session map and a
+  // flush gate that only opens when this model call settles reproduce that wait deterministically.
+  const envRoot = fixture()
+  process.env.DSH_CONTEXTINJECTOR_STATE_DIR = envRoot
+  const mod = await import(pathToFileURL(join(SRC, 'web', 'contextinjector.mjs')).href + '?t=' + Date.now())
+  const route = { provider: 'opencode-go', model: 'deepseek-v4.1-flash' }
+  const liveSessions = new Set(['session-live-uuid'])
+  let callSettled
+  const callDone = new Promise((resolve) => { callSettled = resolve })
+  let passedCheckpoint = false
+  const seen = []
+  const ctx = {
+    get: () => null,
+    llm: {
+      async *stream(req) {
+        seen.push(req)
+        // Exact checkpoint-policy shape: live session -> await sessions.flush(session) -> (side-effect-free gate).
+        if (liveSessions.has(req.sessionId)) await callDone
+        passedCheckpoint = true
+        yield { type: 'text-delta', text: '{"round":1,"analysis":"ok"}' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    },
+  }
+  const r = await mod.tgroupModelCall(ctx, route, { system: 'S', user: 'U', maxTokens: 4096, maxWallMs: 5000, sessionId: 'live-uuid' })
+  callSettled()
+  assert.equal(r.ok, true, JSON.stringify(r))
+  assert.equal(passedCheckpoint, true, 'model stream must dispatch without awaiting the in-flight fold flush')
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].sessionId, 'rcs-tgroup-aux-session-live-uuid')
+  assert.equal(liveSessions.has(seen[0].sessionId), false, 'must not name the live host session (checkpoint-policy keys on it)')
+  assert.ok(seen[0].sessionId.length > 0, 'non-empty routing id still lets pi-ai Models.applyAuth emit x-opencode-session')
+})

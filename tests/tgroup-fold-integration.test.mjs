@@ -131,7 +131,13 @@ function makeLlm() {
       const b = { ...behavior }
       return (async function* () {
         if (b.type === 'stop') {
-          const text = b.badJson ? 'not-json-at-all' : JSON.stringify({ round: b.round, analysis: b.analysis })
+          // v1.10.88: answer batched prompts with the strict items envelope; single prompts stay unchanged.
+          const userText = String(req.messages?.[0]?.content?.[0]?.text ?? '')
+          const rb = /^ROUNDS: ([0-9, ]+)$/m.exec(userText)
+          let text
+          if (b.badJson) text = 'not-json-at-all'
+          else if (rb) text = JSON.stringify({ items: rb[1].split(',').map((x) => ({ round: Number(x.trim()), analysis: b.analysis })) })
+          else text = JSON.stringify({ round: b.round, analysis: b.analysis })
           yield { type: 'text-delta', text }
           yield { type: 'usage', usage: { inputTokens: 120, cacheReadTokens: 0, outputTokens: 25, totalTokens: 145 } }
           yield { type: 'finish', reason: { kind: 'stop' } }
@@ -207,6 +213,7 @@ test('applied: raw from prior folds -> one session-model call; exact spans; Tgro
   assert.equal(req.temperature, 0)
   assert.equal(req.reasoningEffort, 'off')
   assert.equal(req.maxTokens, 4096)
+  assert.match(String(req.sessionId), /^rcs-tgroup-aux-/); assert.notEqual(req.sessionId, 'session-' + sid)
   assert.ok(!('tools' in req) && !('functions' in req))
   assert.equal(req.messages.length, 1)
   const lf2 = lastFoldOf(sid)
@@ -296,4 +303,72 @@ test('fallback: reasoningEffort off rejection -> one attempt only, baseline comm
   assert.equal(lf2.full.includes('[Tgroup] '), false)
   assert.equal(lf2.transcriptBudget.tgroup.status, 'fallback')
   assert.match(lf2.transcriptBudget.tgroup.reason, /response:/)
+})
+test('batch applied: two eligible rounds -> one model call, two separate single-round Tgroups and indexes in one commit', async () => {
+  const sid = 'tg-fold-batch'
+  const llm = makeLlm()
+  // First two folds only build the deterministic transcript and archive raw; Tgroup is not configured yet.
+  writeControl(baseControl(sid))
+  const host = makeHost(sid, llm)
+  addRound(host, 1, { n: 1, pathLen: 800 }); host.turnEnd(1)
+  await waitFor(() => own(host).length === 1)
+  await waitFor(() => existsSync(rawPathOf(sid)))
+  addRound(host, 2, { n: 20, pathLen: 800 }); host.turnEnd(2)
+  await waitFor(() => own(host).length === 2)
+  assert.equal(llm.calls.length, 0)
+  // Round 1 has 1 [T] row (<12): pool it with round 2. 1+20=21 > 10*2, so round 3 is not included.
+  writeControl(baseControl(sid, { tgroup: tgroupCfg(sid) }))
+  addRound(host, 3, { n: 2, pathLen: 800 }); host.turnEnd(3)
+  await waitFor(() => own(host).length === 3)
+  await waitFor(() => lastFoldOf(sid).round === 3)
+  assert.equal(llm.calls.length, 1, 'one model call for the whole pooled bundle')
+  const req = llm.calls[0]
+  const userText = String(req.messages?.[0]?.content?.[0]?.text ?? '')
+  assert.match(userText, /^ROUNDS: 1, 2$/m)
+  assert.ok(userText.includes('QUESTION-1 ') && userText.includes('QUESTION-2 '))
+  assert.equal(req.reasoningEffort, 'off'); assert.equal(req.temperature, 0); assert.equal(req.maxTokens, 4096)
+  assert.ok(!('tools' in req))
+  const lf = lastFoldOf(sid)
+  const tb = lf.transcriptBudget
+  const rep = tb.tgroup
+  assert.equal(rep.status, 'applied', JSON.stringify(rep, null, 2))
+  assert.deepEqual(rep.rounds, [1, 2]); assert.equal(rep.roundCount, 2); assert.equal(rep.items.length, 2)
+  assert.equal(rep.memberCount, 21); assert.equal(rep.items[0].memberCount, 1); assert.equal(rep.items[1].memberCount, 20)
+  assert.equal(rep.prompt.id, 'tgroup-p1-batch'); assert.deepEqual(rep.prompt.rounds, [1, 2]); assert.ok(rep.prompt.inputUtf8Bytes < 262144)
+  assert.equal(rep.call.attempts, 1); assert.equal(rep.call.usage.inputTokens, 120)
+  assert.equal(rep.finalAfterBytes, Buffer.byteLength(lf.full, 'utf8'))
+  assert.equal(rep.tgroupSavedBytes, rep.baselineAfterBytes - rep.finalAfterBytes); assert.ok(rep.tgroupSavedBytes >= 48)
+  assert.equal(tb.savedBytes, tb.beforeBytes - tb.afterBytes)
+  assert.equal(tb.afterBytes, Buffer.byteLength(lf.full, 'utf8'))
+  assert.equal(tb.deterministicSavedBytes + tb.tgroupSavedBytes, tb.savedBytes)
+  assert.equal('round' in rep, false, 'batch report must not claim one ambiguous representative round')
+  assert.equal(count(lf.full, '[Tgroup] '), 2)
+  const TgLocal = await import(pathToFileURL(join(root, 'code', 'web', 'tgroup.mjs')).href)
+  const scan = TgLocal.scanTranscript(lf.full)
+  assert.equal(scan.ok, true, JSON.stringify(scan.issues)); assert.equal(scan.tgroups.length, 2)
+  assert.deepEqual(scan.tgroups.map((g) => g.round).sort((a, b) => a - b), [1, 2])
+  const r1 = lf.full.split('[ROUND] 1')[1].split('[ROUND] 2')[0]
+  const r2 = lf.full.split('[ROUND] 2')[1].split('[ROUND] 3')[0]
+  const r3 = lf.full.split('[ROUND] 3')[1] || ''
+  assert.equal((r1.match(/^\[T\] /gm) || []).length, 0); assert.equal((r1.match(/^\[Tgroup\] /gm) || []).length, 1)
+  assert.equal((r2.match(/^\[T\] /gm) || []).length, 0); assert.equal((r2.match(/^\[Tgroup\] /gm) || []).length, 1)
+  assert.equal((r3.match(/^\[T\] /gm) || []).length, 2); assert.equal((r3.match(/^\[Tgroup\] /gm) || []).length, 0)
+  assert.ok(r1.includes('FINAL-ANSWER-1') && r2.includes('FINAL-ANSWER-2'), 'non-T rows stay in their own rounds')
+  // Both group indexes are written only after commit and validate against last-fold.full + their own canonical lines.
+  const Rt = await import(pathToFileURL(join(root, 'code', 'web', 'tgroup-runtime.mjs')).href)
+  const indexDir = join(stateDir, '.ctxinjector', 'tgroup-index', sid)
+  assert.ok(existsSync(indexDir))
+  for (const item of rep.items) {
+    const idx = Rt.readTgroupIndex(join(stateDir, '.ctxinjector', 'tgroup-index'), sid, item.g, { lastFoldFull: lf.full })
+    assert.equal(idx.ok, true, JSON.stringify(idx)); assert.equal(idx.round, item.round); assert.deepEqual(idx.raw, item.rawSeqs)
+    const matchingLine = lf.full.split('\n').find((line) => {
+      if (!line.startsWith('[Tgroup] ')) return false
+      const p = TgLocal.parseTgroupLine(line)
+      return p.ok && p.g === item.g
+    })
+    assert.equal(idx.line, matchingLine)
+    assert.equal(TgLocal.parseTgroupLine(idx.line).wireVersion, 2)
+    const body = readFileSync(join(indexDir, item.g + '.json'), 'utf8')
+    assert.equal(body.includes('analysis'), false, 'index stores lookup metadata only')
+  }
 })

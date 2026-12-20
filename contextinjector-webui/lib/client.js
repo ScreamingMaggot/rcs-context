@@ -815,7 +815,8 @@ window.__ModuleLoader__.load({
 			if (v.length <= lim) return { text: v, clipped: false };
 			return { text: v.slice(0, lim) + "\n…（仅显示前 " + lim + " 字符；完整内容以原始转录行为准）", clipped: true };
 		}
-		// 可识别形状：v===1 + analysis.kind 精确标记。普通 JSON、伪 analysis、坏类型、空摘要都退回原文显示。
+		// 可识别形状：v===1（完整 analysis 对象）或 v===2（紧凑骨架 + 精简 analysis）；v2 的成员/调用/错误计数从 ev 推导。
+		// 任何异常、缺字段、未知状态码都退回中性原文显示，绝不抛错、不执行内容。
 		function parseTgroupDisplay(payload) {
 			var body = String(payload == null ? "" : payload);
 			var rawBytes = tgroupUtf8Bytes(body);
@@ -843,6 +844,40 @@ window.__ModuleLoader__.load({
 					if (modelParts.length) meta.push("摘要模型 " + modelParts.join("/"));
 					var shown = clipTgroupText(a.text.trim(), TGROUP_TEXT_PREVIEW);
 					return { shape: "derived", text: shown.text, clipped: shown.clipped, meta: meta, rawBytes: rawBytes };
+				}
+			}
+			if (obj && typeof obj === "object" && !Array.isArray(obj) && obj.v === 2) {
+				var a2 = obj.analysis;
+				var shapeOk = !!(a2 && typeof a2 === "object" && !Array.isArray(a2) && typeof a2.text === "string" && a2.text.trim()
+					&& typeof a2.provider === "string" && a2.provider.trim() && typeof a2.model === "string" && a2.model.trim() && typeof a2.prompt === "string" && a2.prompt.trim()
+					&& Array.isArray(obj.ev) && Array.isArray(obj.calls) && Array.isArray(obj.tn)
+					&& typeof obj.feed_sha256 === "string" && typeof obj.skeleton_sha256 === "string");
+				if (shapeOk) {
+					var meta2 = [], members2 = 0, calls2 = 0, errors2 = 0;
+					if (typeof obj.round === "number" && isFinite(obj.round)) meta2.push("轮次 " + obj.round);
+					for (var i2 = 0; i2 < obj.ev.length; i2++) {
+						var e2 = obj.ev[i2];
+						if (!Array.isArray(e2)) { shapeOk = false; break; }
+						if (e2[0] === 2) calls2 += 1;
+						else if (e2[0] === 3) {
+							if (e2.length !== 4 && e2.length !== 7) { shapeOk = false; break; }
+							if (typeof e2[3] !== "number" || e2[3] < 0 || e2[3] > 3 || Math.floor(e2[3]) !== e2[3]) { shapeOk = false; break; }
+							members2 += 1;
+							var exit2 = e2.length === 7 ? e2[4] : null, code2 = e2.length === 7 ? e2[5] : null;
+							if (e2[3] !== 0 || (typeof exit2 === "number" && exit2 !== 0) || code2 != null) errors2 += 1;
+						} else if (e2[0] !== 0 && e2[0] !== 1) { shapeOk = false; break; }
+					}
+					if (shapeOk) {
+						if (members2 > 0) meta2.push("原始成员 " + members2 + " 项");
+						if (calls2 > 0) meta2.push("工具调用 " + calls2 + " 次");
+						if (errors2 > 0) meta2.push("错误记录 " + errors2 + " 项");
+						var modelParts2 = [];
+						if (a2.provider.trim()) modelParts2.push(a2.provider.trim());
+						if (a2.model.trim()) modelParts2.push(a2.model.trim());
+						if (modelParts2.length) meta2.push("摘要模型 " + modelParts2.join("/"));
+						var shown2 = clipTgroupText(a2.text.trim(), TGROUP_TEXT_PREVIEW);
+						return { shape: "derived", text: shown2.text, clipped: shown2.clipped, meta: meta2, rawBytes: rawBytes };
+					}
 				}
 			}
 			var fallback = clipTgroupText(body || "（空载荷）", TGROUP_TEXT_PREVIEW);
@@ -1037,6 +1072,9 @@ window.__ModuleLoader__.load({
 			"raw-interval-order-conflict": ["对话轮次与原始记录顺序冲突，跳过", "info"],
 			"raw-membership-mismatch": ["整理出的成员与原始记录不一致，跳过", "warn"],
 			"input-too-large": ["这一轮内容太长，超过输入上限，跳过", "info"],
+			"batch-input-too-large": ["合并发送超过输入上限，已改从下一轮重试", "info"],
+			"batch-prompt": ["合并发送内容生成失败，跳过", "warn"],
+			"not-profitable": ["这几轮即使摘要极短也省不出足够字节，未调用模型", "info"],
 			"raw:no-raw-file": ["该会话没有原始记录文件，跳过", "info"],
 			"raw:empty": ["原始记录文件为空，跳过", "info"],
 			"raw:raw-read-failed": ["原始记录读取失败，跳过", "warn"],
@@ -1105,10 +1143,17 @@ window.__ModuleLoader__.load({
 			var status = String(report.status || "");
 			var reason = String(report.reason || "");
 			if (status === "applied") {
-				diag.key = "applied"; diag.tone = "ok"; diag.round = report.round; diag.g = report.g || null; diag.savedBytes = Number(report.tgroupSavedBytes) || 0;
-				diag.label = "已整理第 " + (report.round != null ? report.round : "?") + " 轮";
+				// v1.10.88: a pooled batch yields separate single-round Tgroups. One round keeps the old wording.
+				var rounds = Array.isArray(report.rounds) && report.rounds.length ? report.rounds.filter(function (x) { return Number.isInteger(x) && x > 0; }) : (report.round != null ? [report.round] : []);
+				if (!rounds.length && Array.isArray(report.items)) rounds = report.items.map(function (x) { return x && x.round; }).filter(function (x) { return Number.isInteger(x) && x > 0; });
+				var multi = rounds.length > 1;
+				diag.key = "applied"; diag.tone = "ok"; diag.round = rounds.length ? rounds[0] : report.round; diag.rounds = rounds;
+				diag.g = report.g || (Array.isArray(report.items) && report.items.length === 1 ? report.items[0].g : null) || null; diag.savedBytes = Number(report.tgroupSavedBytes) || 0;
+				diag.label = multi ? ("已整理第 " + rounds.join("、") + " 轮") : ("已整理第 " + (report.round != null ? report.round : "?") + " 轮");
 				diag.code = "applied";
-				diag.detail = "一条工具组摘要替换了这一轮的全部工具结果记录，净省 " + injNum(diag.savedBytes) + " B；其他内容保持不变。";
+				diag.detail = multi
+					? ("分别为这 " + rounds.length + " 轮各生成一条独立的工具组摘要，原位替换各自全部工具结果记录；合计净省 " + injNum(diag.savedBytes) + " B，其他内容保持不变。")
+					: ("一条工具组摘要替换了这一轮的全部工具结果记录，净省 " + injNum(diag.savedBytes) + " B；其他内容保持不变。");
 				if (report.memberCount != null) diag.metrics.push(report.memberCount + " 条工具结果");
 				if (report.call && report.call.route) diag.metrics.push("模型 " + String(report.call.route.provider || "") + " / " + String(report.call.route.model || ""));
 				if (report.call && Number.isFinite(Number(report.call.wallMs))) diag.metrics.push("耗时 " + injNum(report.call.wallMs) + " 毫秒");

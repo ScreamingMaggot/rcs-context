@@ -285,4 +285,49 @@ test('client logical row: escaped multi-line digest/plain payload remains exactl
   }
 })
 
+test('client TgroupBlock(compact v2): derives member/call/error counts from ev, keeps analysis as literal text, malformed shapes fall back raw', () => {
+  const v2obj = {
+    v: 2, round: 13,
+    ev: [[0, 700], [2, 701, 0], [3, 703, 0, 1, 1, 'EXIT_1', 'AbCdEfGhIjK'], [2, 704, 1], [3, 705, 1, 0]],
+    calls: [['AAAAAAAAAAA', 0], ['BBBBBBBBBBB', 0]], tn: ['pwsh'],
+    feed_sha256: 'A'.repeat(43), skeleton_sha256: 'B'.repeat(43),
+    analysis: { text: digest + ' 第二段', provider: 'spark', model: 'spark-x2.6', prompt: 'tgroup-p1' },
+  }
+  const payload = JSON.stringify(v2obj)
+  const info = T.parseTgroupDisplay(payload)
+  assert.equal(info.shape, 'derived')
+  assert.equal(info.clipped, false)
+  assert.equal(info.rawBytes, Buffer.byteLength(payload, 'utf8'))
+  assert.ok(info.text.includes('<img src=x onerror="globalThis.__tgroupXss=1">'))
+  assert.deepEqual(info.meta, ['轮次 13', '原始成员 2 项', '工具调用 2 次', '错误记录 1 项', '摘要模型 spark/spark-x2.6'])
+  globalThis.__tgroupXss = 0
+  const tree = T.TgroupBlock({ payload })
+  assert.equal(tree.props.className, 'ci-g')
+  assert.equal(tree.props['data-kind'], 'tgroup')
+  assert.equal(tree.props['data-shape'], 'derived')
+  const text = walk(tree).join(' ').replace(/\s+/g, ' ')
+  assert.ok(text.includes('工具组'))
+  assert.ok(text.includes('模型摘要 · 非原始工具结果'))
+  assert.ok(text.includes('原始成员 2 项'))
+  assert.ok(text.includes('错误记录 1 项'))
+  assert.equal(anyDangerous(tree), false)
+  assert.equal(globalThis.__tgroupXss, 0)
+  // Unrecognized/missing v2 structure must not be presented as a derived summary.
+  for (const bad of [
+    JSON.stringify({ ...v2obj, analysis: { ...v2obj.analysis, text: '   ' } }),
+    JSON.stringify({ ...v2obj, analysis: { ...v2obj.analysis, model: '' } }),
+    JSON.stringify({ ...v2obj, ev: [[0, 700], [3, 703, 0, 9]] }),
+    JSON.stringify({ ...v2obj, ev: 'not-array' }),
+    JSON.stringify({ ...v2obj, calls: undefined }),
+  ]) {
+    const badInfo = T.parseTgroupDisplay(bad)
+    assert.equal(badInfo.shape, 'raw', bad.slice(0, 80))
+    assert.equal(badInfo.meta.length, 0)
+    const badTree = T.TgroupBlock({ payload: bad })
+    assert.equal(badTree.props['data-shape'], 'raw')
+    assert.equal(anyDangerous(badTree), false)
+  }
+  delete globalThis.__tgroupXss
+})
+
 after(() => { try { rmSync(tmp, { recursive: true, force: true }) } catch {} })

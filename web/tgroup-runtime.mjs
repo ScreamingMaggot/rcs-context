@@ -413,7 +413,7 @@ export async function runTgroupStage(args) {
   }
   const ordered = mapped.filter((m) => !m.conflict).sort((a, b) => a.round - b.round)
 
-  let cand = null
+  const ready = []
   for (const m of ordered) {
     const builtEvents = buildEventsForInterval(raw.rows, m.anchorSeq, m.nextSeq)
     if (!builtEvents.ok) { pushSkip(m.round, 'events:' + builtEvents.error); continue }
@@ -426,23 +426,105 @@ export async function runTgroupStage(args) {
     try { prompt = Tg.buildTgroupPrompt(built) } catch (err) { prompt = { ok: false, error: 'prompt-exception' } }
     if (!prompt?.ok) { pushSkip(m.round, 'prompt:' + (prompt?.error || 'failed')); continue }
     if (!(Number.isFinite(prompt.inputUtf8Bytes) && prompt.inputUtf8Bytes <= cfg.maxInputUtf8Bytes)) { pushSkip(m.round, 'input-too-large', { bytes: prompt.inputUtf8Bytes, max: cfg.maxInputUtf8Bytes }); continue }
-    cand = { ...m, built, prompt }
+    ready.push({ ...m, built, prompt })
+  }
+  if (!ready.length) return done({ ...baseReport, reason: 'no-eligible-round', skipped: skips })
+
+  // v1.10.88 small-round pooling: Tgroups stay one-per-round, but the model request and net-saving
+  // gate are combined. Walk eligible rounds from oldest to newest; a round with fewer than 12 [T]
+  // rows is not sent alone when another eligible round exists. After a second round is added, stop
+  // once total [T] rows > 10 * included rounds. If the eligible list ends sooner, the accumulated
+  // bundle is still considered. Hard cap 8 rounds protects response size. Over-cap or provably
+  // unprofitable bundles drop their oldest round and retry from the next ready round, so an old
+  // small round cannot starve later profitable rounds (a large-but-cold round may pay for itself
+  // alone even when it cannot also absorb its older neighbour).
+  let bundle = null
+  let activePrompt = null
+  let sawNotProfitable = false
+  let start = 0
+  const routeOk = !!(route && typeof route.provider === 'string' && typeof route.model === 'string' && route.provider && route.model)
+  while (start < ready.length) {
+    const picked = []
+    let totalTRows = 0
+    for (let i = start; i < ready.length; i++) {
+      picked.push(ready[i])
+      totalTRows += ready[i].tRows.length
+      const n = picked.length
+      if (n >= Tg.TGROUP_BATCH_MAX_ROUNDS) break
+      if (n === 1) { if (totalTRows >= 12) break }
+      else if (totalTRows > 10 * n) break
+    }
+    if (picked.length <= 1) {
+      bundle = picked
+      activePrompt = picked[0].prompt
+    } else {
+      let bp
+      try { bp = Tg.buildTgroupBatchPrompt(picked.map((x) => x.built)) } catch { bp = { ok: false, error: 'batch-prompt-exception' } }
+      if (!bp?.ok) {
+        pushSkip(picked[0].round, 'batch-prompt:' + (bp?.error || 'failed'), { rounds: picked.map((x) => x.round) })
+        start += 1
+        continue
+      }
+      if (!(Number.isFinite(bp.inputUtf8Bytes) && bp.inputUtf8Bytes <= cfg.maxInputUtf8Bytes)) {
+        pushSkip(picked[0].round, 'batch-input-too-large', { bytes: bp.inputUtf8Bytes, max: cfg.maxInputUtf8Bytes, rounds: picked.map((x) => x.round) })
+        start += 1
+        continue
+      }
+      bundle = picked
+      activePrompt = bp
+    }
+    if (!routeOk) break
+    // Before spending a model call, compare replaceable [T] row bytes with the smallest valid
+    // Tgroup line(s) (one-character analysis). If even that upper bound cannot meet the pooled
+    // threshold, skip without a call and retry from the next ready round (drop the oldest).
+    let minimalLineBytes = 0, minOk = true
+    const candidatePromptId = bundle.length > 1 ? Tg.TGROUP_BATCH_PROMPT_ID : Tg.TGROUP_PROMPT_ID
+    for (const c of bundle) {
+      let minA, minL
+      try { minA = Tg.createTgroupAnalysis({ text: 'x', provider: route.provider, model: route.model, promptId: candidatePromptId }) } catch { minA = { ok: false } }
+      if (!minA?.ok) { minOk = false; break }
+      try { minL = Tg.formatTgroupLine(c.built, minA.analysis, { wireVersion: 2 }) } catch { minL = { ok: false } }
+      if (!minL?.ok || typeof minL.line !== 'string') { minOk = false; break }
+      minimalLineBytes += Tg.utf8Bytes(minL.line)
+    }
+    if (minOk) {
+      const tRowBytes = bundle.reduce((n, c) => n + c.tRows.reduce((m, t) => m + Tg.utf8Bytes(t.line), 0), 0)
+      // Newline bytes removed with extra T rows are ignored: this stays a conservative upper bound.
+      const maxPossibleSaving = tRowBytes - minimalLineBytes
+      if (maxPossibleSaving <= 0 || maxPossibleSaving < cfg.minNetSavingBytes) {
+        sawNotProfitable = true
+        pushSkip(bundle[0].round, 'not-profitable', {
+          rounds: bundle.map((x) => x.round), maxPossibleSavingBytes: maxPossibleSaving,
+          minimalGroupLineBytes: minimalLineBytes, baselineTRowBytes: tRowBytes,
+        })
+        bundle = null
+        activePrompt = null
+        start += 1
+        continue
+      }
+    }
     break
   }
-  if (!cand) return done({ ...baseReport, reason: 'no-eligible-round', skipped: skips })
-  const candInfo = {
-    round: cand.round, turn: cand.anchorSeq,
-    g: cand.built.g, skeleton_sha256: cand.built.skeletonSha256, feed_sha256: cand.built.feedSha256,
-    memberCount: cand.built.raw.length, rawSeqs: cand.built.raw.slice(),
-  }
-  if (!route || typeof route.provider !== 'string' || typeof route.model !== 'string' || !route.provider || !route.model) {
+  if (!bundle) return done({ ...baseReport, reason: sawNotProfitable ? 'not-profitable' : 'no-eligible-round', skipped: skips })
+  const isBatch = bundle.length > 1
+  const rounds = bundle.map((x) => x.round)
+  const itemReport = (c) => ({
+    round: c.round, turn: c.anchorSeq, g: c.built.v2.g,
+    skeleton_sha256: c.built.v2.skeletonSha256, feed_sha256: c.built.feedSha256,
+    memberCount: c.built.raw.length, rawSeqs: c.built.raw.slice(),
+  })
+  const totalMembers = bundle.reduce((n, c) => n + c.built.raw.length, 0)
+  const candInfo = isBatch
+    ? { rounds: rounds.slice(), roundCount: rounds.length, memberCount: totalMembers, items: bundle.map(itemReport) }
+    : { round: bundle[0].round, turn: bundle[0].anchorSeq, g: bundle[0].built.v2.g, skeleton_sha256: bundle[0].built.v2.skeletonSha256, feed_sha256: bundle[0].built.feedSha256, memberCount: bundle[0].built.raw.length, rawSeqs: bundle[0].built.raw.slice() }
+  if (!routeOk) {
     return done({ ...baseReport, status: 'fallback', reason: 'route-missing', ...candInfo, skipped: skips })
   }
   const routeInfo = { provider: route.provider, model: route.model, via: route.via || 'session' }
   let cr
   const t0 = Date.now()
   try {
-    cr = await callModel({ route, system: cand.prompt.system, user: cand.prompt.user, maxTokens: cfg.maxOutputTokens, maxWallMs: cfg.maxWallMs, sessionId: normSid(sid) })
+    cr = await callModel({ route, system: activePrompt.system, user: activePrompt.user, maxTokens: cfg.maxOutputTokens, maxWallMs: cfg.maxWallMs, sessionId: normSid(sid) })
   } catch (err) { cr = { ok: false, attempts: 1, error: 'call-exception', errorCode: 'CALL_EXCEPTION', wallMs: Date.now() - t0 } }
   const callInfo = {
     attempted: true, route: routeInfo,
@@ -452,60 +534,101 @@ export async function runTgroupStage(args) {
     usage: safeUsage(cr?.usage),
     ...(cr?.ok ? {} : { error: String(cr?.errorCode || cr?.error || 'call-failed').slice(0, 120) }),
   }
-  const promptInfo = { id: 'tgroup-p1', sha256: cand.prompt.promptSha256, inputUtf8Bytes: cand.prompt.inputUtf8Bytes, feedSha256: cand.built.feedSha256 }
-  if (!cr?.ok) return done({ ...baseReport, status: 'fallback', reason: 'call:' + String(cr?.errorCode || cr?.error || 'failed'), ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
-  let parsedResp
-  try { parsedResp = Tg.parseTgroupModelResponse(cr.text, cand.round) } catch { parsedResp = { ok: false, error: 'response-parse-exception' } }
-  if (!parsedResp?.ok) return done({ ...baseReport, status: 'fallback', reason: 'response:' + (parsedResp?.error || 'invalid'), ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
-  let analysis
-  try { analysis = Tg.createTgroupAnalysis({ text: parsedResp.analysis, provider: route.provider, model: route.model }) } catch { analysis = { ok: false, error: 'analysis-build-exception' } }
-  if (!analysis?.ok) return done({ ...baseReport, status: 'fallback', reason: 'analysis:' + (analysis?.error || 'invalid'), ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
-  let lineRes
-  try { lineRes = Tg.formatTgroupLine(cand.built, analysis.analysis) } catch { lineRes = { ok: false, error: 'format-exception' } }
-  if (!lineRes?.ok || typeof lineRes.line !== 'string') return done({ ...baseReport, status: 'fallback', reason: 'line:' + (lineRes?.error || 'format-failed'), ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
-  const groupLine = lineRes.line
-  // Independent verification against the exact feed/skeleton that the model was shown.
-  let verified
-  try { verified = Tg.verifyTgroupAgainstFeed(groupLine, cand.built) } catch { verified = { ok: false, error: 'verify-exception' } }
-  if (!verified?.ok) return done({ ...baseReport, status: 'fallback', reason: 'verify:' + (verified?.error || 'invalid'), ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
+  const promptInfo = isBatch
+    ? { id: Tg.TGROUP_BATCH_PROMPT_ID, sha256: activePrompt.promptSha256, inputUtf8Bytes: activePrompt.inputUtf8Bytes, rounds: rounds.slice(), feedSha256s: bundle.map((c) => c.built.feedSha256) }
+    : { id: Tg.TGROUP_PROMPT_ID, sha256: activePrompt.promptSha256, inputUtf8Bytes: activePrompt.inputUtf8Bytes, feedSha256: bundle[0].built.feedSha256 }
+  const failAfterCall = (reason, extra = {}) => done({ ...baseReport, status: 'fallback', reason, ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips, ...extra })
+  if (!cr?.ok) return failAfterCall('call:' + String(cr?.errorCode || cr?.error || 'failed'))
+  let parsedItems
+  if (isBatch) {
+    let resp
+    try { resp = Tg.parseTgroupBatchModelResponse(cr.text, rounds) } catch { resp = { ok: false, error: 'response-parse-exception' } }
+    if (!resp?.ok) return failAfterCall('response:' + (resp?.error || 'invalid'))
+    parsedItems = resp.items
+  } else {
+    let resp
+    try { resp = Tg.parseTgroupModelResponse(cr.text, bundle[0].round) } catch { resp = { ok: false, error: 'response-parse-exception' } }
+    if (!resp?.ok) return failAfterCall('response:' + (resp?.error || 'invalid'))
+    parsedItems = [{ round: resp.round, analysis: resp.analysis }]
+  }
+  const groupLines = []
+  for (let i = 0; i < bundle.length; i++) {
+    const c = bundle[i]
+    const item = parsedItems[i]
+    if (!item || item.round !== c.round) return failAfterCall('response:round-mismatch', { failedRound: c.round })
+    let analysis
+    try {
+      analysis = Tg.createTgroupAnalysis({ text: item.analysis, provider: route.provider, model: route.model, ...(isBatch ? { promptId: Tg.TGROUP_BATCH_PROMPT_ID } : {}) })
+    } catch { analysis = { ok: false, error: 'analysis-build-exception' } }
+    if (!analysis?.ok) return failAfterCall('analysis:' + (analysis?.error || 'invalid'), { failedRound: c.round })
+    let lineRes
+    try { lineRes = Tg.formatTgroupLine(c.built, analysis.analysis, { wireVersion: 2 }) } catch { lineRes = { ok: false, error: 'format-exception' } }
+    if (!lineRes?.ok || typeof lineRes.line !== 'string') return failAfterCall('line:' + (lineRes?.error || 'format-failed'), { failedRound: c.round })
+    // Independent verification against the exact feed/skeleton that the model was shown for this round.
+    let verified
+    try { verified = Tg.verifyTgroupAgainstFeed(lineRes.line, c.built) } catch { verified = { ok: false, error: 'verify-exception' } }
+    if (!verified?.ok) return failAfterCall('verify:' + (verified?.error || 'invalid'), { failedRound: c.round })
+    groupLines.push(lineRes.line)
+  }
   // Baseline rows may have lacked raw= but were proven positionally; add pointers only to rows that
   // will be removed so placement's raw-count check sees the proven membership. Output is unaffected.
   const augLines = scan.lines.slice()
-  for (let j = 0; j < cand.tRows.length; j++) {
-    const t = cand.tRows[j]
-    const line = augLines[t.lineIndex]
-    const hasRaw = /(?:^|\|)\s*raw=\d+\s*(?:\||$)/.test(line)
-    if (hasRaw) continue
-    const eol = line.endsWith('\r') ? '\r' : ''
-    const base = eol ? line.slice(0, -1) : line
-    augLines[t.lineIndex] = base + '|raw=' + cand.seqs[j] + eol
+  for (const c of bundle) {
+    for (let j = 0; j < c.tRows.length; j++) {
+      const t = c.tRows[j]
+      const line = augLines[t.lineIndex]
+      const hasRaw = /(?:^|\|)\s*raw=\d+\s*(?:\||$)/.test(line)
+      if (hasRaw) continue
+      const eol = line.endsWith('\r') ? '\r' : ''
+      const base = eol ? line.slice(0, -1) : line
+      augLines[t.lineIndex] = base + '|raw=' + c.seqs[j] + eol
+    }
   }
-  const augText = augLines.join('\n')
-  let placed
-  try { placed = Tg.placeTgroupInTranscript(augText, cand.round, groupLine, { minNetSavingBytes: 0 }) } catch { placed = { ok: false, error: 'placement-exception' } }
-  if (!placed?.ok || typeof placed.text !== 'string') return done({ ...baseReport, status: 'fallback', reason: 'placement:' + (placed?.error || 'failed'), ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
-  const finalBytes = Tg.utf8Bytes(placed.text)
+  let placedText = augLines.join('\n')
+  // Each group is placed in its own round. Small rounds may temporarily grow their byte count;
+  // allowNegativeSaving is safe ONLY because the aggregate baseAfter -> final gate below is mandatory
+  // and still runs before returning applied.
+  for (let i = 0; i < bundle.length; i++) {
+    const c = bundle[i]
+    let placed
+    try { placed = Tg.placeTgroupInTranscript(placedText, c.round, groupLines[i], { minNetSavingBytes: 0, allowNegativeSaving: true }) } catch { placed = { ok: false, error: 'placement-exception' } }
+    if (!placed?.ok || typeof placed.text !== 'string') return failAfterCall('placement:' + (placed?.error || 'failed'), { failedRound: c.round })
+    placedText = placed.text
+  }
+  const finalBytes = Tg.utf8Bytes(placedText)
   const delta = baseAfter - finalBytes
   if (!(delta > 0) || delta < cfg.minNetSavingBytes) {
-    return done({ ...baseReport, status: 'fallback', reason: 'insufficient-net-saving', ...candInfo, call: callInfo, prompt: promptInfo, savedBytes: delta, skipped: skips })
+    return failAfterCall('insufficient-net-saving', { savedBytes: delta })
   }
-  // Final placement invariants: one added group line; exactly one group for this round; no group marker split.
+  // Final placement invariants: exactly one added group line per included round; each included round
+  // has exactly one valid group and zero remaining T rows; no group marker split.
   const groupCountBefore = (String(baselineText).match(/^\[Tgroup\] /gm) || []).length
-  const groupCountAfter = (placed.text.match(/^\[Tgroup\] /gm) || []).length
-  if (groupCountAfter !== groupCountBefore + 1) return done({ ...baseReport, status: 'fallback', reason: 'placement:group-count', ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
-  const finalScan = scanRounds(placed.text)
-  const rAfter = finalScan.map.get(cand.round)
-  if (!rAfter || !rAfter.hasTgroup || rAfter.hasTgroupLike || rAfter.tRows.length !== 0) return done({ ...baseReport, status: 'fallback', reason: 'placement:round-not-replaced', ...candInfo, call: callInfo, prompt: promptInfo, skipped: skips })
+  const groupCountAfter = (placedText.match(/^\[Tgroup\] /gm) || []).length
+  if (groupCountAfter !== groupCountBefore + bundle.length) return failAfterCall('placement:group-count')
+  const finalScan = scanRounds(placedText)
+  for (const c of bundle) {
+    const rAfter = finalScan.map.get(c.round)
+    if (!rAfter || !rAfter.hasTgroup || rAfter.hasTgroupLike || rAfter.tRows.length !== 0) return failAfterCall('placement:round-not-replaced', { failedRound: c.round })
+  }
+  const appliedItems = bundle.map((c, i) => ({ ...itemReport(c), tgroupLineBytes: Tg.utf8Bytes(groupLines[i]) }))
+  const legacyFields = isBatch ? {} : {
+    round: bundle[0].round, turn: bundle[0].anchorSeq, g: bundle[0].built.v2.g,
+    skeleton_sha256: bundle[0].built.v2.skeletonSha256, feed_sha256: bundle[0].built.feedSha256,
+    rawSeqs: bundle[0].built.raw.slice(),
+  }
   const report = {
     enabled: true, gate: true, status: 'applied', reason: 'applied',
-    round: cand.round, turn: cand.anchorSeq,
-    g: cand.built.g, skeleton_sha256: cand.built.skeletonSha256, feed_sha256: cand.built.feedSha256,
-    memberCount: cand.built.raw.length, rawSeqs: cand.built.raw.slice(),
+    ...legacyFields,
+    rounds: rounds.slice(), roundCount: rounds.length, memberCount: totalMembers, items: appliedItems,
     baselineAfterBytes: baseAfter, finalAfterBytes: finalBytes, tgroupSavedBytes: delta,
     call: callInfo, prompt: promptInfo, skipped: skips,
   }
+  const groups = bundle.map((c, i) => ({
+    g: c.built.v2.g, round: c.round, turn: c.anchorSeq, raw: c.built.raw.slice(),
+    skeleton_sha256: c.built.v2.skeletonSha256, feed_sha256: c.built.feedSha256, line: groupLines[i],
+  }))
   return {
-    applied: true, text: placed.text, report,
-    group: { g: cand.built.g, round: cand.round, turn: cand.anchorSeq, raw: cand.built.raw.slice(), skeleton_sha256: cand.built.skeletonSha256, feed_sha256: cand.built.feedSha256, line: groupLine },
+    applied: true, text: placedText, report, groups,
+    ...(groups.length === 1 ? { group: groups[0] } : {}),
   }
 }

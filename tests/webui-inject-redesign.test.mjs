@@ -175,6 +175,18 @@ test('injTgroupDiagnostic: expected states and plain-language status detail', ()
   assert.ok(metrics.includes('3,210 毫秒'))
   assert.ok(!metrics.includes('tg1-')) // ids live in technical details / tooltip, not in primary metrics
   assert.ok(!metrics.includes('123,456'))
+  // v1.10.88: a pooled batch shows every covered round and still uses separate single-round Tgroups.
+  const batched = T.injTgroupDiagnostic(dataFor({
+    ...baseReport(), status: 'applied', reason: 'applied', rounds: [4, 6], roundCount: 2, memberCount: 21, tgroupSavedBytes: 4096, baselineAfterBytes: 9000, finalAfterBytes: 4904,
+    items: [{ round: 4, g: 'tg1-0000000000000001', memberCount: 1 }, { round: 6, g: 'tg1-0000000000000002', memberCount: 20 }],
+    prompt: { id: 'tgroup-p1-batch', sha256: 'h', inputUtf8Bytes: 12345, rounds: [4, 6] },
+    call: { attempted: true, attempts: 1, wallMs: 4100, finish: { kind: 'stop' }, usage: { totalTokens: 999 }, route: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' } },
+  }), SID)
+  assert.equal(batched.key, 'applied'); assert.equal(batched.tone, 'ok'); assert.equal(batched.label, '已整理第 4、6 轮')
+  assert.deepEqual(batched.rounds, [4, 6]); assert.equal(batched.g, null, 'no single gid for a multi-group batch')
+  assert.match(batched.detail, /各生成一条独立的工具组摘要/); assert.match(batched.detail, /4,096 B/); assert.ok(batched.metrics.join(' | ').includes('21 条工具结果'))
+  const capSkip = T.injTgroupDiagnostic(dataFor(baseReport({ status: 'fallback', reason: 'no-eligible-round', skipped: [{ round: 1, reason: 'batch-input-too-large', bytes: 5000, max: 4096, rounds: [1, 3] }] })), SID)
+  assert.match(capSkip.skipped[0].label, /合并发送超过输入上限/); assert.equal(capSkip.skipped[0].code, 'batch-input-too-large')
   const fb = T.injTgroupDiagnostic(dataFor({
     ...baseReport(), status: 'fallback', reason: 'call:UNSUPPORTED_REASONING_EFFORT',
     call: { attempted: true, attempts: 1, wallMs: 120, finish: { kind: 'error', code: 'UNSUPPORTED_REASONING_EFFORT' }, error: 'UNSUPPORTED_REASONING_EFFORT', usage: { totalTokens: 0 }, route: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' } },
