@@ -18,7 +18,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..')
 for (const k of ['DSH_CONTEXTINJECTOR_ENABLED', 'DSH_CONTEXTINJECTOR_TEST_ROUND', 'DSH_CONTEXTINJECTOR_TRACE',
-  'DSH_CONTEXTINJECTOR_FOLD_AT_TURN_END', 'DSH_CONTEXTINJECTOR_FOLD_JOIN_MS', 'DSH_CONTEXTINJECTOR_NATIVE_RESET']) {
+ 'DSH_CONTEXTINJECTOR_FOLD_AT_TURN_END', 'DSH_CONTEXTINJECTOR_FOLD_JOIN_MS', 'DSH_CONTEXTINJECTOR_NATIVE_RESET',
+  'DSH_CONTEXTINJECTOR_ALPHA_TAIL']) {
   delete process.env[k]
 }
 const root = mkdtempSync(join(tmpdir(), 'rcs-native-reset-'))
@@ -92,11 +93,14 @@ function makeHost(sid, adopt = null) {
       events[ev.seq] = ev
       const op = meta?.surfaceOp
       if (op?.op === 'replace') {
-        const i = nodes.findIndex((s) => s >= op.startSeq && s <= op.endSeq)
-        if (i >= 0) {
-          let n = 0
-          while (i + n < nodes.length && nodes[i + n] >= op.startSeq && nodes[i + n] <= op.endSeq) n += 1
-          nodes.splice(i, n, ev.seq)
+        // Surface-order replacement (as the real 0.4 alpha host does): alpha tail-preserve
+        // leaves [own checkpoint(seq high), plain assistant(seq lower), new messages...],
+        // so shadowedSeqs are not numerically sorted. Replace the contiguous slice from
+        // startSeq to endSeq in CURRENT SURFACE ORDER, not by numeric seq range.
+        const i = nodes.indexOf(op.startSeq)
+        const j = nodes.indexOf(op.endSeq)
+        if (i >= 0 && j >= i) {
+          nodes.splice(i, j - i + 1, ev.seq)
         } else {
           nodes.push(ev.seq)
         }
@@ -276,6 +280,110 @@ const sealFile = (sid, v = 1) => join(stateDir, '.ctxinjector', 'sealed', sid.re
       check('⑥ 新卷仍落在旧卷之后', host2.nodes.indexOf(cp3.seq) > host2.nodes.indexOf(cp2.seq), JSON.stringify(host2.nodes))
     }
   }
+}
+
+
+/* ===== DSH 0.4.0-alpha.1 兼容回归（v1.10.91）===== */
+
+/* ⑦ 0.4.x 原生压缩需要表面存在"已回答"的 assistant 尾条；折叠保留普通最终回复，下一折补录一次 */
+{
+  process.env.DSH_CONTEXTINJECTOR_ALPHA_TAIL = '0'
+  const sidOff = 'session-alpha0ff0-0000-4000-8000-alpha0ff0tail'
+  writeControl({ enabled: true, sessions: [sidOff], foldMinShadowBytes: 0 })
+  const hOff = makeHost(sidOff)
+  addUser(hOff, '尾条保留关闭测试')
+  const aOff = addAssistant(hOff, 'ALPHA-OFF-MARKER')
+  endTurn(hOff, 1)
+  hOff.fireTurnEnd(1)
+  const cpOff = await waitFor(() => hOff.checkpoints()[0], 3000)
+  check('⑦a alpha 尾条保护关闭 ⇒ assistant 照旧被折入检查点（旧行为）', !!cpOff && !hOff.nodes.includes(aOff) && textOf(cpOff).includes('ALPHA-OFF-MARKER'))
+
+  process.env.DSH_CONTEXTINJECTOR_ALPHA_TAIL = '1'
+  const sid = 'session-alpha1111-1111-4111-8111-alpha1111tail'
+  writeControl({ enabled: true, sessions: [sid], foldMinShadowBytes: 0 })
+  const host = makeHost(sid)
+  addUser(host, '第一轮问题 ALPHA-TAIL-Q1')
+  const a1 = addAssistant(host, 'ALPHA-TAIL-R1')
+  endTurn(host, 1)
+  host.fireTurnEnd(1)
+  const cp1 = await waitFor(() => host.checkpoints()[0], 3000)
+  check('⑦b alpha 模式第一折已提交', !!cp1)
+  if (cp1) {
+    check('⑦b 最终普通 assistant 回复保留在表面', host.nodes.includes(a1), JSON.stringify(host.nodes))
+    check('⑦b 该回复尚未折入 CP1（下次补录，不丢失）', !textOf(cp1).includes('ALPHA-TAIL-R1'))
+    check('⑦b 表面顺序：检查点在前、原 assistant 在后（seq 更小）', host.nodes.indexOf(cp1.seq) < host.nodes.indexOf(a1) && a1 < cp1.seq, JSON.stringify({ cp: cp1.seq, a1 }))
+
+    addUser(host, '第二轮问题 ALPHA-TAIL-Q2')
+    const a2 = addAssistant(host, 'ALPHA-TAIL-R2')
+    endTurn(host, 2)
+    host.fireTurnEnd(2)
+    const cp2 = await waitFor(() => host.checkpoints()[1], 3000)
+    const t2 = cp2 ? textOf(cp2) : ''
+    const count = (s, sub) => String(s).split(sub).length - 1
+    check('⑦c 第二折已提交', !!cp2)
+    check('⑦c 上一轮保留的回复被补录且恰好一次', count(t2, 'ALPHA-TAIL-R1') === 1, count(t2, 'ALPHA-TAIL-R1'))
+    check('⑦c 本轮回复仍留在表面、尚未进 CP2', host.nodes.includes(a2) && count(t2, 'ALPHA-TAIL-R2') === 0)
+
+    const host2 = makeHost(sid, { events: host.events, nodes: host.nodes })
+    addUser(host2, '第三轮问题 ALPHA-TAIL-Q3')
+    const a3 = addAssistant(host2, 'ALPHA-TAIL-R3')
+    endTurn(host2, 3)
+    host2.fireTurnEnd(3)
+    const cp3 = await waitFor(() => host2.checkpoints()[0], 3000)
+    const t3 = cp3 ? textOf(cp3) : ''
+    check('⑦d 进程重启后仍能折叠（不被 fresh-baseline-uncovered 拒折）', !!cp3)
+    if (cp3) {
+      check('⑦d 重启后早期保留回复不重不漏（R1 恰好一次）', count(t3, 'ALPHA-TAIL-R1') === 1, count(t3, 'ALPHA-TAIL-R1'))
+      check('⑦d 重启后补录上轮回复 R2 恰好一次、本轮 R3 未入', count(t3, 'ALPHA-TAIL-R2') === 1 && count(t3, 'ALPHA-TAIL-R3') === 0, JSON.stringify({ r2: count(t3, 'ALPHA-TAIL-R2'), r3: count(t3, 'ALPHA-TAIL-R3') }))
+      check('⑦d 表面保留最新原始回复、检查点在其前', host2.nodes.includes(a3) && host2.nodes.indexOf(cp3.seq) < host2.nodes.indexOf(a3), JSON.stringify(host2.nodes))
+    }
+  }
+  delete process.env.DSH_CONTEXTINJECTOR_ALPHA_TAIL
+}
+
+/* ⑧ 进程重启后、首次轮末折叠之前就发生原生压缩：从 last-fold 快照恢复并封存旧卷，轮次继承 */
+{
+  process.env.DSH_CONTEXTINJECTOR_ALPHA_TAIL = '0'
+  const sid = 'session-alpha2222-2222-4222-8222-alpha2222seal'
+  writeControl({ enabled: true, sessions: [sid], foldMinShadowBytes: 0 })
+  const host = makeHost(sid)
+  const u1 = addUser(host, 'NATIVE-RESTART-OLD-Q')
+  addAssistant(host, '旧卷回答 ALPHA-NATIVE-OLD')
+  endTurn(host, 1)
+  host.fireTurnEnd(1)
+  const cp1 = await waitFor(() => host.checkpoints()[0], 3000)
+  check('⑧a 旧卷首折已提交', !!cp1)
+  await sleep(180)
+
+  const host2 = makeHost(sid, { events: host.events, nodes: host.nodes })
+  const summarySeq = host2.session.append('user/message', {
+    role: 'user', source: { kind: 'compact-checkpoint' },
+    content: [{ type: 'text', text: '<compacted-summary>宿主重启后总结：旧卷已总结。</compacted-summary>' }],
+  }, { surfaceOp: { op: 'replace', startSeq: u1, endSeq: cp1.seq } })
+  host2.session.append('compaction/summary', {
+    compactionId: 'native-restart-1', summary: [{ type: 'text', text: '重启后总结' }],
+    shadowedSeqs: [u1, cp1.seq], shadowedRange: { start: u1, end: cp1.seq },
+  })
+  host2.fire({ type: 'compaction/start', data: { compactionId: 'native-restart-1', turn: null } })
+  host2.fire({ type: 'compaction/end', data: { compactionId: 'native-restart-1', turn: null } })
+  const idx = sealIndex(sid)
+  check('⑧b 重启后首次原生压缩仍封存旧卷（读 last-fold 恢复基线）', !!idx && Array.isArray(idx.volumes) && idx.volumes.length === 1, JSON.stringify(idx?.volumes?.map((v) => ({ v: v.v, bytes: v.bytes, rounds: v.rounds }))))
+  const vol2 = existsSync(sealFile(sid, 1)) ? JSON.parse(readFileSync(sealFile(sid, 1), 'utf8')) : null
+  check('⑧b 封存内容来自 last-fold（含旧卷标记）', !!vol2 && String(vol2.text).includes('NATIVE-RESTART-OLD-Q') && String(vol2.text).includes('ALPHA-NATIVE-OLD'))
+  check('⑧b 继承轮次 baseRound=1、单调摘要边界', idx?.baseRound === 1 && idx?.resumeAfterSeq === cp1.seq && idx?.boundaryFrom === 'summary', JSON.stringify({ base: idx?.baseRound, resume: idx?.resumeAfterSeq, want: cp1.seq, from: idx?.boundaryFrom }))
+
+  addUser(host2, 'NATIVE-RESTART-NEW-Q ALPHA-NATIVE-NEW')
+  addAssistant(host2, '新卷回答')
+  endTurn(host2, 2)
+  host2.fireTurnEnd(2)
+  const cp2 = await waitFor(() => host2.checkpoints()[0], 3000)
+  const t = cp2 ? textOf(cp2) : ''
+  check('⑧c 封存后仍能在新卷折叠（宿主总结仍在表面）', !!cp2 && host2.nodes.includes(summarySeq.seq ?? summarySeq))
+  if (cp2) {
+    check('⑧c 新卷不回流旧卷转录', !t.includes('ALPHA-NATIVE-OLD') && t.includes('ALPHA-NATIVE-NEW'), t.slice(0, 100))
+    check('⑧c 轮次继承旧卷续号（ROUND 2）', roundOf(t) === 2, t.split('\n')[0])
+  }
+  delete process.env.DSH_CONTEXTINJECTOR_ALPHA_TAIL
 }
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} FAILED`)
