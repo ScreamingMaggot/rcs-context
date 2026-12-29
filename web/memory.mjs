@@ -3902,7 +3902,9 @@ export class MemoryCompiler {
 const TURN_PAIR_DEFAULTS = {
   maxChars: 6000,
   maxActions: 12,
-  maxTokens: 1600,
+  // 生产实测 cherry 路由偶发把 JSON 截断（bad-json）。上限只约束最大输出、不预扣费；
+  // 放宽到 3000 让 6 个动作 + 4 条变化 + 6 条 open 的严格 JSON 有足够余量。
+  maxTokens: 3000,
   cooldownMs: 60_000,
   // 与折叠串行，避免同一时刻两个后台模型调用互相抢路由；输入不依赖折叠结果。
   foldGraceMs: 800,
@@ -3926,7 +3928,7 @@ export const TURN_PAIR_SYSTEM = [
   '- relation.reason: one short sentence explaining the relation.',
   '- changes: only durable decisions, constraints, state changes or tasks introduced or changed by this turn (at most 4). Omit if none.',
   '- open: unresolved items after this turn (at most 6). Omit if none.',
-  '- Keep every string under 200 characters. Write in the language of the user/transcript (usually Chinese); do not translate.',
+  '- Keep every string under 160 characters and the whole reply concise. Write in the language of the user/transcript (usually Chinese); do not translate.',
   '- Copy all numbers, paths, identifiers and versions verbatim. Never round, recompute or invent them.',
   '- Do not include credentials, tokens, passwords or secrets.',
   '- Output STRICT JSON only, no prose, no code fences:',
@@ -4111,6 +4113,25 @@ export function turnPairPrompt({ prevCard = null, prevRaw = null, cur, first = f
   ].join('\n')
 }
 
+// 模型偶尔把关系写成同义英文/中文词（生产实测 bad-relation）。只接受受控枚举；
+// 同义词在这里归一，仍然无法归一的词照旧拒绝，不拿错关系凑数。
+const TURN_RELATION_ALIASES = {
+  continue: 'continues', continued: 'continues', 继续: 'continues',
+  complete: 'completes', completed: 'completes', finish: 'completes', finishes: 'completes', 完成: 'completes',
+  correct: 'corrects', corrected: 'corrects', correction: 'corrects', 纠正: 'corrects', 更正: 'corrects',
+  supersede: 'supersedes', superseded: 'supersedes', replace: 'supersedes', replaces: 'supersedes', 取代: 'supersedes', 替代: 'supersedes',
+  retry: 'retries', retried: 'retries', 重试: 'retries',
+  revert: 'reverts', reverted: 'reverts', rollback: 'reverts', undo: 'reverts', 回滚: 'reverts', 撤销: 'reverts', 撤回: 'reverts',
+  confirm: 'confirms', confirmed: 'confirms', verification: 'confirms', 确认: 'confirms', 验证: 'confirms',
+  none: 'unrelated', new: 'unrelated', 无关: 'unrelated', 新话题: 'unrelated',
+  begin: 'start', began: 'start', started: 'start', 开始: 'start',
+}
+export function normalizeTurnRelation(type) {
+  const t = String(type ?? '').trim().toLowerCase().replace(/^[\s"']+|[\s"'。.;；]+$/g, '')
+  if (TURN_RELATIONS.includes(t)) return t
+  return TURN_RELATION_ALIASES[t] ?? ''
+}
+
 export function parseTurnPair(text, { first = false, maxActions = 6, maxChanges = 4 } = {}) {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'empty' }
   const t = text.trim().replace(/^\x60\x60\x60(?:json)?/i, '').replace(/\x60\x60\x60\s*$/, '').trim()
@@ -4122,8 +4143,9 @@ export function parseTurnPair(text, { first = false, maxActions = 6, maxChanges 
   const rawTurn = obj.turn && typeof obj.turn === 'object' ? obj.turn : obj
   const rawRel = obj.relation
   const relTypeRaw = typeof rawRel === 'string' ? rawRel : (rawRel?.type ?? rawRel?.relation ?? '')
-  let type = String(relTypeRaw ?? '').trim().toLowerCase()
-  if (!type && first) type = 'start'
+  let type = normalizeTurnRelation(relTypeRaw)
+  // 只有“没写关系”的首次轮才默认 start；显式写了非法关系即便在首轮也拒绝。
+  if (!type && first && !String(relTypeRaw ?? '').trim()) type = 'start'
   if (!TURN_RELATIONS.includes(type)) return { ok: false, error: 'bad-relation' }
   if (first && type !== 'start') type = 'start'
   const intent = clip(rawTurn.intent, 500)
@@ -4285,12 +4307,41 @@ export class TurnPairCompiler {
         this._recordFail(s, 'llm-failed', { turn: cur.turn, err: callMeta.error ?? null, effortFallback: callMeta.effortFallback ?? null, attempts: callMeta.attempts ?? null, fallbackRoute: callMeta.fallbackRoute ?? null, tried: callMeta.tried ?? null })
         return { ok: false, reason: 'llm-failed', err: callMeta.error ?? null, tried: callMeta.tried ?? null }
       }
-      const parsed = parseTurnPair(text, { first, maxActions: Math.min(6, this.opts.maxActions), maxChanges: 4 })
-      const clean = validateTurnPair(parsed, haystack)
+      let parsed = parseTurnPair(text, { first, maxActions: Math.min(6, this.opts.maxActions), maxChanges: 4 })
+      let clean = validateTurnPair(parsed, haystack)
+      let textUsed = text
       if (!clean) {
-        this._recordFail(s, 'parse-failed', { turn: cur.turn, err: parsed?.error ?? 'grounding' })
-        console.error('[MEMORY] turn-pair parse failed sid=' + s + ' turn=' + cur.turn + ' err=' + (parsed?.error ?? 'grounding'))
-        return { ok: false, reason: 'parse-failed', err: parsed?.error ?? 'grounding' }
+        // 解析/校验失败只重试一次：把被拒原因与上次输出回喂给模型要求严格重答。
+        // 生产实测 cherry 路由偶发 bad-json（输出被截断）与 bad-relation（关系词不在枚举内）；
+        // 不重试就会整轮丢卡，直到下一轮才用原始前轮兜底。
+        const firstErr = parsed?.error ?? 'grounding'
+        const repairPrompt = [
+          prompt,
+          '',
+          'YOUR PREVIOUS REPLY WAS REJECTED (' + firstErr + '). Reply again with STRICT JSON only, no prose, no code fences.',
+          'relation.type MUST be exactly one of: continues, completes, corrects, supersedes, retries, reverts, confirms, unrelated' + (first ? ', start' : '') + '.',
+          'Keep the whole reply concise. Previous reply:',
+          clip(redactSecrets(text), 1400),
+        ].join('\n')
+        const meta2 = {}
+        const text2 = await callCompileLlm(llm, route, TURN_PAIR_SYSTEM, repairPrompt, this.opts.maxTokens, meta2, s)
+        if (text2 != null) {
+          textUsed = text2
+          parsed = parseTurnPair(text2, { first, maxActions: Math.min(6, this.opts.maxActions), maxChanges: 4 })
+          clean = validateTurnPair(parsed, haystack)
+          if (meta2.attempts) callMeta.attempts = meta2.attempts
+          if (meta2.servedModel) callMeta.servedModel = meta2.servedModel
+          if (meta2.servedProvider) callMeta.servedProvider = meta2.servedProvider
+          if (meta2.fallbackRoute) callMeta.fallbackRoute = meta2.fallbackRoute
+          if (meta2.effortFallback) callMeta.effortFallback = meta2.effortFallback
+        }
+      }
+      if (!clean) {
+        const perr = parsed?.error ?? 'grounding'
+        const rawExcerpt = clip(redactSecrets(textUsed), 220)
+        this._recordFail(s, 'parse-failed', { turn: cur.turn, err: perr, raw: rawExcerpt, repairTried: true })
+        console.error('[MEMORY] turn-pair parse failed sid=' + s + ' turn=' + cur.turn + ' err=' + perr + ' raw=' + rawExcerpt.replace(/\s+/g, ' ').slice(0, 140))
+        return { ok: false, reason: 'parse-failed', err: perr }
       }
       if (first) clean.relation = { type: 'start', reason: clean.relation.reason || '首个实质轮' }
       const intent = clean.turn.intent || clip(cur.userText, 300)

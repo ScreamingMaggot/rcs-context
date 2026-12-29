@@ -375,7 +375,16 @@ async function memoryGraph(sessionId = null, opts = {}) {
     const knownSession = !!(sessionId && bare)
     const curSessScope = knownSession ? 'sess:' + bare : null
     const wsReg = workspaceRegistry()
-    const curWsScope = knownSession ? (wsReg.bySid.get(bare) ? 'ws:' + normWsKey(wsReg.bySid.get(bare).path) : null) : null
+    // Registry first; session cwd as fallback (headless / profiles whose workspace
+    // index does not list the session yet). Same rule as memorySnapshot above.
+    const wsOfSid = (sid) => {
+      const s = bareSid(sid)
+      const fromReg = s ? wsReg.bySid.get(s) : null
+      if (fromReg) return fromReg
+      const cwd = s ? sessionCwdOf(s) : ''
+      return cwd ? workspaceInfo(cwd, wsReg) : null
+    }
+    const curWsScope = knownSession ? (wsOfSid(bare) ? 'ws:' + normWsKey(wsOfSid(bare).path) : null) : null
     const curWs = curWsScope ? workspaceInfo(curWsScope, wsReg) : null
     const titles = loadSessionTitles()
     const titleCache = new Map()
@@ -415,7 +424,7 @@ async function memoryGraph(sessionId = null, opts = {}) {
       return { scopeLabel: sessionLabelOf(x, sessionTitleOf(x, titles, titleCache)), originTitle: '' }
     }
     const wsScopeOfSid = (sid) => {
-      const w = wsReg.bySid.get(bareSid(sid))
+      const w = wsOfSid(sid)
       return w ? 'ws:' + normWsKey(w.path) : null
     }
     const gWs = new Map()
@@ -436,7 +445,7 @@ async function memoryGraph(sessionId = null, opts = {}) {
       const scope = String(r.scope)
       const sid = scope.slice(5)
       const title = sessionTitleOf(sid, titles, titleCache)
-      const ws = wsReg.bySid.get(bareSid(sid)) || null
+      const ws = wsOfSid(sid)
       gSess.set(scope, {
         id: scope, scope, kind: 'session', sid, label: sessionLabelOf(sid, title), title,
         workspace: ws?.title || '', path: ws?.path || '',
@@ -469,18 +478,21 @@ async function memoryGraph(sessionId = null, opts = {}) {
       }
       return gSess.get(id)
     }
-    const factRowsRaw = all(`SELECT rowid AS rid, key, value, scope, sid, status, fact_type, updated_ts FROM records
-      WHERE kind='insight' AND status IN ('active','stale','historical','superseded')${rangeSql}${focusSql}${sinceSql}${cursorSql}
+    // v0.1.11: the graph/list covers both legacy insights and turn-pair memory
+    // (turn_card / turn_link). They are exposed to the UI as fact nodes with
+    // factType 'turn' / 'relation' so existing range/filter layouts keep working.
+    const factRowsRaw = all(`SELECT rowid AS rid, kind, key, value, scope, sid, status, fact_type, updated_ts FROM records
+      WHERE kind IN ('insight','turn_card','turn_link') AND status IN ('active','stale','historical','superseded')${rangeSql}${focusSql}${sinceSql}${cursorSql}
       ORDER BY updated_ts DESC, rowid DESC LIMIT ?`, ...rangeArgs, ...focusArgs, ...sinceArgs, ...cursorArgs, factLimit + 1)
     const hasMore = factRowsRaw.length > factLimit
     const factRows = hasMore ? factRowsRaw.slice(0, factLimit) : factRowsRaw
     const factTail = factRows[factRows.length - 1] || null
     const nextCursor = hasMore && factTail ? (Number(factTail.updated_ts) + ':' + Number(factTail.rid)) : null
     const factTotal = Number(one(`SELECT COUNT(*) n FROM records
-      WHERE kind='insight' AND status IN ('active','stale','historical','superseded')${rangeSql}${focusSql}${sinceSql}`,
+      WHERE kind IN ('insight','turn_card','turn_link') AND status IN ('active','stale','historical','superseded')${rangeSql}${focusSql}${sinceSql}`,
       ...rangeArgs, ...focusArgs, ...sinceArgs)?.n ?? 0)
     const scopeFactCounts = new Map(all(`SELECT scope, COUNT(*) n FROM records
-      WHERE kind='insight' AND status IN ('active','stale','historical','superseded')${rangeSql}${sinceSql}
+      WHERE kind IN ('insight','turn_card','turn_link') AND status IN ('active','stale','historical','superseded')${rangeSql}${sinceSql}
       GROUP BY scope`, ...rangeArgs, ...sinceArgs).map((r) => [String(r.scope), Number(r.n) || 0]))
     const factNodes = []
     const edges = []
@@ -498,13 +510,25 @@ async function memoryGraph(sessionId = null, opts = {}) {
       try { v = JSON.parse(r.value) } catch { /* keep empty */ }
       const meta = scopeMeta(scope, r.sid)
       const originSid = r.sid ? bareSid(r.sid) : ''
+      const recordKind = String(r.kind || 'insight')
+      const factType = recordKind === 'turn_card' ? 'turn' : recordKind === 'turn_link' ? 'relation' : String(r.fact_type || v.type || '')
       const node = {
         id: 'fact:' + scope + '|' + String(r.key), kind: 'fact', key: String(r.key),
-        summary: String(v.summary ?? ''), factType: String(r.fact_type || v.type || ''),
+        recordKind, summary: String(v.summary ?? ''), factType,
         status: String(r.status || ''), confidence: Number(v.confidence ?? 0),
         scope, scopeLabel: meta.scopeLabel, originSid, originTitle: meta.originTitle,
         updated_ts: Number(r.updated_ts), evidence: Array.isArray(v.evidence) ? v.evidence.length : 0,
         model: v.model ?? null,
+        ...(recordKind === 'turn_card' ? {
+          turn: Number(v.turn) || null,
+          actions: Array.isArray(v.actions) ? v.actions.length : 0,
+          open: Array.isArray(v.open) ? v.open.length : 0,
+        } : {}),
+        ...(recordKind === 'turn_link' ? {
+          relation: v.relation ?? null, prevTurn: v.prevTurn ?? null, curTurn: v.curTurn ?? null,
+          changes: Array.isArray(v.changes) ? v.changes.length : 0,
+          open: Array.isArray(v.open) ? v.open.length : 0,
+        } : {}),
       }
       factNodes.push(node)
       if (scope.startsWith('ws:')) {
@@ -522,6 +546,14 @@ async function memoryGraph(sessionId = null, opts = {}) {
       } else if (scope.startsWith('sess:')) {
         const s = ensureSession(scope.slice(5))
         if (s) { s.facts += 1; addEdge(node.id, s.scope, 'private') }
+      }
+      // Relation card points at the two turn cards it links (both stay in the same workspace scope).
+      if (recordKind === 'turn_link') {
+        const cardSid = originSid || String(v.sessionId ?? '')
+        for (const t of [v.prevTurn, v.curTurn]) {
+          if (t == null || !cardSid) continue
+          addEdge('fact:' + scope + '|turn:' + cardSid + ':' + Number(t), node.id, 'turn')
+        }
       }
     }
     for (const s of gSess.values()) {
@@ -588,7 +620,7 @@ async function memoryEvidence(scope, key) {
   let db = null
   try {
     db = tuneReadOnly(new sq.DatabaseSync(MEM_DB, { readOnly: true }))
-    const rec = db.prepare("SELECT value, status, updated_ts FROM records WHERE scope=? AND kind='insight' AND key=?").get(sc, out.key)
+    const rec = db.prepare("SELECT kind, sid, value, status, updated_ts FROM records WHERE scope=? AND kind IN ('insight','turn_card','turn_link') AND key=?").get(sc, out.key)
     if (!rec) { out.error = 'not-found'; return out }
     let v = {}
     try { v = JSON.parse(rec.value) ?? {} } catch { /* keep key only */ }
@@ -597,7 +629,14 @@ async function memoryEvidence(scope, key) {
     const ids = Array.isArray(v.evidence) ? v.evidence.slice(-16) : []
     const numeric = []
     const extras = []
+    const turnRefs = []
     for (const id of ids) {
+      if (id && typeof id === 'object') {
+        // Turn-pair evidence is { turn, seq, type } instead of an event row id.
+        const n = Number(id.seq)
+        if (Number.isFinite(n) && n >= 0) turnRefs.push({ seq: n, turn: id.turn ?? null, type: id.type ?? '' })
+        continue
+      }
       const n = Number(id)
       if (Number.isFinite(n) && n > 0) numeric.push(n)
       else extras.push(String(id))
@@ -621,6 +660,27 @@ async function memoryEvidence(scope, key) {
         content: evidencePreview(ev).slice(0, 600),
         raw: JSON.stringify(ev, null, 2).slice(0, 2000),
       })
+    }
+    // Turn evidence is addressed by (sid, seq) because memory.events ids are not stored in turn cards.
+    if (turnRefs.length && rec.sid) {
+      const bySeq = db.prepare('SELECT id, ts, sid, seq, kind, key, value, scope FROM events WHERE sid=? AND seq=? LIMIT 1')
+      for (const ref of turnRefs.slice(0, 24)) {
+        const r = bySeq.get(String(rec.sid), ref.seq)
+        if (!r) {
+          out.evidence.push({ id: 'e:seq:' + ref.seq, kind: 'missing', content: '事件 seq ' + ref.seq + ' 已不在记忆库', ts: 0, seq: ref.seq, turn: ref.turn })
+          continue
+        }
+        let ev = {}
+        try { ev = JSON.parse(r.value) ?? {} } catch { /* keep raw-less */ }
+        out.evidence.push({
+          id: 'e:' + r.id, eventId: Number(r.id), kind: String(r.kind ?? ''), key: String(r.key ?? ''),
+          ts: Number(r.ts) || 0, seq: r.seq == null ? null : Number(r.seq),
+          sid: bareSid(r.sid), sessionTitle: sessionTitleOf(bareSid(r.sid), titles, cache),
+          turn: ref.turn, turnType: ref.type,
+          content: evidencePreview(ev).slice(0, 600),
+          raw: JSON.stringify(ev, null, 2).slice(0, 2000),
+        })
+      }
     }
     for (const id of extras) {
       const kind = id.startsWith('r:') ? 'reset' : (id.startsWith('f:') ? 'probe' : 'ref')
@@ -1105,13 +1165,27 @@ function listSessions() {
 // 记录里的 ws scope 是小写归一路径，视觉上需要还原成用户认识的工作区名（registry.title）。
 const bareSid = (s) => String(s ?? '').replace(/^session-?/i, '')
 const normWsKey = (p) => String(p ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+// DSH 0.4 moved the workspace directory out of workspaces[].path into the
+// referenced environment: environments[defaultEnvironmentId].resources[].path.
+// Keep reading the old `path` shape so 0.3 profiles and existing fixtures work.
+function workspacePathOf(reg, meta) {
+  let path = String(meta?.path ?? '').trim()
+  if (path) return path
+  const envs = reg?.tables?.environments ?? {}
+  const eid = meta?.defaultEnvironmentId || meta?.environmentId || ''
+  const env = eid ? envs[eid] : null
+  const resources = Array.isArray(env?.resources) ? env.resources : []
+  const dir = resources.find((r) => r && r.kind === 'dir' && r.path) || resources.find((r) => r && r.path)
+  path = String(dir?.path ?? '').trim()
+  return path || String(meta?.root ?? '').trim()
+}
 function workspaceRegistry() {
   const byKey = new Map()
   const bySid = new Map()
   try {
     const reg = readJson(WORKSPACE_FILE)
     for (const meta of Object.values(reg?.tables?.workspaces ?? {})) {
-      const path = String(meta?.path ?? '')
+      const path = workspacePathOf(reg, meta)
       if (!path) continue
       const base = path.split(/[\\/]/).filter(Boolean).pop() || path
       const info = { path, title: String(meta?.title ?? '').trim() || base }
@@ -1253,6 +1327,19 @@ export function isLocalOrigin(req) {
   }
   // 无 Origin（curl / 原生客户端）：保留旧的本机判定；带 LAN Host 的浏览器 POST 一定有 Origin。
   return isLoopbackName(hostOnly)
+}
+// 只读 GET 的同源浏览器请求不带 Origin（浏览器只在跨站请求及 POST 等请求上发送 Origin）。
+// 因此 --host <LAN IP> 时，旧的 isLocalOrigin 会把面板的轨迹列表/详情/导出误判为 403 forbidden。
+// 对无 Origin 的 GET，额外接受 Host 与本次连接的本机监听地址一致的请求；伪造 Host（如 DNS rebinding）
+// 仍会被拒，带跨站 Origin 的 GET 也仍被拒。写操作（clear 的 POST）继续只走 isLocalOrigin。
+export function isLocalReadOrigin(req) {
+  if (isLocalOrigin(req)) return true
+  if (String(req?.method || 'GET').toUpperCase() !== 'GET') return false
+  if (String(req?.headers?.origin || '')) return false
+  const norm = (s) => String(s || '').toLowerCase().replace(/^::ffff:/, '').replace(/^\[|\]$/g, '')
+  const host = norm(String(req?.headers?.host || '').replace(/:\d+$/, ''))
+  const local = norm(req?.socket?.localAddress)
+  return !!host && !!local && host === local
 }
 function tuneReadOnly(db) {
   for (const p of ['busy_timeout=5000', 'cache_size=-65536', 'synchronous=NORMAL']) {
@@ -1686,7 +1773,7 @@ export default {
       kind: 'exact',
       path: '/api/memory/traces',
       handler(req, res) {
-        if (!isLocalOrigin(req)) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return }
+        if (!isLocalReadOrigin(req)) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return }
         if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method-not-allowed' }); return }
         let u = null
         try { u = new URL(String(req.url || ''), 'http://localhost') } catch { sendJson(res, 400, { ok: false, error: 'bad-request' }); return }
@@ -1714,7 +1801,7 @@ export default {
       // 纯文本 404（面板显示 Unexpected token 'o', "not found"）。列表仍由上面的 exact 路由承接。
       path: '/api/memory/traces',
       handler(req, res) {
-        if (!isLocalOrigin(req)) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return }
+        if (!isLocalReadOrigin(req)) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return }
         let u = null
         try { u = new URL(String(req.url || ''), 'http://localhost') } catch { sendJson(res, 400, { ok: false, error: 'bad-request' }); return }
         const suffix = decodeURIComponent(u.pathname.slice('/api/memory/traces/'.length).replace(/\/+$/, ''))

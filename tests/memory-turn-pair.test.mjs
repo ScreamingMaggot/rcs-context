@@ -111,6 +111,33 @@ check('⑥ 解析器剥围栏并接受字符串动作', parsed.ok === true && pa
 check('⑥ 非法关系被拒', parseTurnPair('{"turn":{"intent":"做","outcome":"完成"},"relation":"made-up"}').ok === false)
 check('⑥ 空轮被拒', parseTurnPair('{"turn":{},"relation":"continues"}').ok === false)
 
+// ⑥c 关系同义词归一（生产实测 bad-relation 的容错）。
+check('⑥c 英文同义词归一', parseTurnPair('{"turn":{"intent":"做","outcome":"完成"},"relation":"complete"}').relation.type === 'completes')
+check('⑥c 中文关系归一', parseTurnPair('{"turn":{"intent":"做","outcome":"完成"},"relation":{"type":"更正","reason":"改口"}}').relation.type === 'corrects')
+check('⑥c 大小写/标点归一', parseTurnPair('{"turn":{"intent":"做","outcome":"完成"},"relation":" CONTINUES. "}').relation.type === 'continues')
+
+// ⑥d 首次解析失败后的单次修复重试（生产 cherry 路由偶发 bad-json / bad-relation）。
+{
+  const sid3 = 'session-tp3'
+  const ev3 = [TS(1, 1), U(2, '把端口改成 9000'), A(3, '已改为 9000'), TE(4, 1)]
+  const ses3 = { ownEvents: () => ev3, id: sid3, header: { cwd: ws } }
+  const repair = makeBox(['{"turn":{"intent":"改端口"},"relation":"oops"}', JSON.stringify({ turn: { intent: '把端口改成 9000', actions: [], outcome: '已改为 9000', open: [] }, relation: { type: 'start', reason: '首轮' }, changes: [], open: [] })])
+  const c3 = new TurnPairCompiler(store, { foldGraceMs: 0, cooldownMs: 0 })
+  const r3b = await c3.compileSession({ sid: sid3, session: ses3, workspace: ws, llm: repair.llm, route })
+  check('⑥d 解析失败后自动重试一次并成功', r3b.ok === true && repair.calls === 2, JSON.stringify({ ok: r3b.ok, calls: repair.calls }))
+  check('⑥d 第二次提示回喂了被拒原因与上次输出', repair.prompts[1].includes('YOUR PREVIOUS REPLY WAS REJECTED') && repair.prompts[1].includes('bad-relation') && repair.prompts[1].includes('oops'))
+
+  const sid4 = 'session-tp4'
+  const ev4 = [TS(1, 1), U(2, '第四个会话'), A(3, '已回答'), TE(4, 1)]
+  const ses4 = { ownEvents: () => ev4, id: sid4, header: { cwd: ws } }
+  const bad2 = makeBox(['not json', 'still not json'])
+  const c4 = new TurnPairCompiler(store, { foldGraceMs: 0, cooldownMs: 0 })
+  const r4 = await c4.compileSession({ sid: sid4, session: ses4, workspace: ws, llm: bad2.llm, route })
+  const diag4 = JSON.parse(store.getMetaRaw('turnPairLast:tp4') || '{}')
+  check('⑥d 两次都失败才放弃且只多调一次', r4.ok === false && r4.reason === 'parse-failed' && bad2.calls === 2, JSON.stringify({ calls: bad2.calls, r4 }))
+  check('⑥d 失败诊断保存了原始输出摘录', diag4.err === 'no-json' && diag4.repairTried === true && /still not json/.test(String(diag4.raw || '')), JSON.stringify(diag4))
+}
+
 check('⑥b 默认编译模式为 turn-pair', compileModeNow({}) === 'turn-pair' && compileModeNow({ memoryCompileMode: 'legacy' }) === 'legacy')
 process.env.DSH_MEMORY_COMPILE_MODE = 'legacy'
 check('⑥b 环境变量可回滚 legacy', compileModeNow({ memoryCompileMode: 'turn-pair' }) === 'legacy')

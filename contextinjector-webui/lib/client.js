@@ -284,16 +284,20 @@ window.__ModuleLoader__.load({
 			".mem-dot.fact.state{background:#5b9dff}",
 			".mem-dot.fact.task{background:#a78bfa}",
 			".mem-dot.fact.history{background:#8b95a5}",
+			".mem-dot.fact.turn{background:#4cc9b0}",
+			".mem-dot.fact.relation{background:#ff9f6e}",
 			".mem-line{display:inline-block;width:16px;height:0;border-top:2px solid rgba(127,127,150,.4);margin-right:4px;vertical-align:middle}",
 			".mem-line.shared{border-top-color:rgba(100,140,255,.7)}",
 			".mem-line.origin{border-top-style:dashed;border-top-color:rgba(167,139,250,.75)}",
 			".mem-line.private{border-top-color:rgba(88,196,107,.75)}",
 			".mem-line.member{border-top-style:dashed;border-top-color:rgba(127,127,150,.5)}",
+			".mem-line.turn{border-top-color:rgba(255,159,110,.75)}",
 			".mem-edge{stroke:rgba(127,127,150,.3);stroke-width:1;fill:none;transition:stroke .12s ease,stroke-width .12s ease}",
 			".mem-edge.shared{stroke:rgba(100,140,255,.55);stroke-width:1.4}",
 			".mem-edge.origin{stroke:rgba(167,139,250,.55);stroke-dasharray:4 3}",
 			".mem-edge.private{stroke:rgba(88,196,107,.55)}",
 			".mem-edge.member{stroke:rgba(127,127,150,.26);stroke-dasharray:2 3}",
+			".mem-edge.turn{stroke:rgba(255,159,110,.55);stroke-dasharray:2 2}",
 			".mem-edge.on{stroke:rgba(100,140,255,.95);stroke-width:2;stroke-dasharray:none}",
 			".mem-node circle,.mem-node rect{stroke:rgba(127,127,150,.5);stroke-width:1;fill:rgba(127,127,150,.18);transition:opacity .12s ease}",
 			".mem-node.workspace rect{fill:rgba(100,140,255,.2);stroke:rgba(100,140,255,.8)}",
@@ -303,6 +307,8 @@ window.__ModuleLoader__.load({
 			".mem-node.fact.state circle{fill:rgba(91,157,255,.28);stroke:#5b9dff}",
 			".mem-node.fact.task circle{fill:rgba(167,139,250,.28);stroke:#a78bfa}",
 			".mem-node.fact.history circle{fill:rgba(139,149,165,.26);stroke:#8b95a5}",
+			".mem-node.fact.turn circle{fill:rgba(76,201,176,.25);stroke:#4cc9b0}",
+			".mem-node.fact.relation circle{fill:rgba(255,159,110,.26);stroke:#ff9f6e}",
 			".mem-node.current circle:not(.mem-ring),.mem-node.current rect{stroke-width:2.2}",
 			".mem-node .mem-ring{fill:none;stroke:rgba(100,140,255,.6);stroke-width:1.1;stroke-dasharray:3 3}",
 			".mem-node.sel circle,.mem-node.sel rect{stroke-width:2.6}",
@@ -2541,6 +2547,8 @@ window.__ModuleLoader__.load({
 			if (!n) return "";
 			if (n.kind === "workspace") return memClip(n.label || "工作区", 16);
 			if (n.kind === "session") return n.title ? ("「" + memClip(n.title, 13) + "」") : ("会话 " + String(n.sid || "").slice(0, 8));
+			if (n.factType === "turn") return "轮 " + (n.turn != null ? n.turn : "?");
+			if (n.factType === "relation") return (n.prevTurn != null ? (n.prevTurn + "→" + n.curTurn) : ("起→" + (n.curTurn != null ? n.curTurn : "?"))) + (n.relation ? (" " + n.relation) : "");
 			return n.key || "洞察";
 		}
 		function memNodeRadius(n) {
@@ -3312,7 +3320,7 @@ window.__ModuleLoader__.load({
 			if (!selectedNode && selected.length === 1) {
 				selectedNode = olderFacts.filter(function (n) { return n.id === selected[0]; })[0] || null;
 			}
-			var factTypeText = { state: "状态", constraint: "约束", task: "任务", history: "历史" };
+			var factTypeText = { state: "状态", constraint: "约束", task: "任务", history: "历史", turn: "轮卡", relation: "轮关系" };
 			function rangeSelect() {
 				var opts = sid
 					? [["current", "当前上下文"], ["workspace", "本工作区"], ["session", "本会话私有"], ["all", "全部"]]
@@ -3328,7 +3336,7 @@ window.__ModuleLoader__.load({
 				}, opts.map(function (o) { return e("option", { key: o[0], value: o[0] }, o[1]); }));
 			}
 			function typeSelect() {
-				var opts = [["all", "全部类型"], ["constraint", "约束"], ["state", "状态"], ["task", "任务"], ["history", "历史"]];
+				var opts = [["all", "全部类型"], ["turn", "轮卡"], ["relation", "轮关系"], ["constraint", "约束"], ["state", "状态"], ["task", "任务"], ["history", "历史"]];
 				return e("select", { className: "ci-sel", value: type, "aria-label": "类型过滤", title: "按事实类型过滤",
 					onChange: function (ev) { setType((ev && ev.target && ev.target.value) || "all"); } },
 					opts.map(function (o) { return e("option", { key: o[0], value: o[0] }, o[1]); }));
@@ -3424,7 +3432,7 @@ window.__ModuleLoader__.load({
 						onChange: function (ev) { setQuery((ev && ev.target && ev.target.value) || ""); } }),
 					focusChip(),
 					e("span", { style: { flex: 1 } }),
-					e("span", { className: "ci-sub" }, (tab === "list" ? factsVisible : graphFactsVisible).length + " 条洞察"),
+					e("span", { className: "ci-sub" }, (tab === "list" ? factsVisible : graphFactsVisible).length + " 条记忆"),
 					expandButton());
 			}
 			function factCard(f) {
@@ -3433,7 +3441,7 @@ window.__ModuleLoader__.load({
 					onClick: function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); selectNode(f, ev); },
 					onDoubleClick: function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); openNodeInList(f); } },
 					e("div", { className: "mem-card-h" },
-						e("span", { className: "mem-key" }, f.key),
+						e("span", { className: "mem-key" }, f.factType === "turn" ? ("轮 " + (f.turn != null ? f.turn : "?")) : (f.factType === "relation" ? ("轮关系 " + (f.prevTurn != null ? f.prevTurn + "→" + f.curTurn : "起→" + (f.curTurn != null ? f.curTurn : "?"))) : f.key)),
 						e("span", { className: "mem-type " + (f.factType || "") }, factTypeText[f.factType] || f.factType || "?"),
 						e("span", { className: "mem-prov" + (String(f.scope || "").indexOf("sess:") === 0 ? " private" : "") },
 							String(f.scope || "").indexOf("sess:") === 0 ? "本会话私有" : "工作区共享"),
@@ -3742,10 +3750,13 @@ window.__ModuleLoader__.load({
 						e("span", null, e("i", { className: "mem-dot fact state" }), "状态"),
 						e("span", null, e("i", { className: "mem-dot fact task" }), "任务"),
 						e("span", null, e("i", { className: "mem-dot fact history" }), "历史"),
+						e("span", null, e("i", { className: "mem-dot fact turn" }), "轮卡"),
+						e("span", null, e("i", { className: "mem-dot fact relation" }), "轮关系"),
 						e("span", null, e("i", { className: "mem-line shared" }), "共享"),
 						e("span", null, e("i", { className: "mem-line origin" }), "来源"),
 						e("span", null, e("i", { className: "mem-line private" }), "私有"),
 						e("span", null, e("i", { className: "mem-line member" }), "成员"),
+						e("span", null, e("i", { className: "mem-line turn" }), "轮关系边"),
 						e("span", { className: "ci-sub" }, "点/方向键=详情 · 双击=聚焦 · 滚轮缩放标签"))));
 			}
 			function listBody() {
@@ -3927,7 +3938,7 @@ window.__ModuleLoader__.load({
 						e("div", { className: "ci-sub" }, "已选 " + selected.length + " 个节点"),
 						e("div", { className: "mem-detail-row" }, e("span", null, "工作区"), e("b", null, byKind.workspace || 0)),
 						e("div", { className: "mem-detail-row" }, e("span", null, "会话"), e("b", null, byKind.session || 0)),
-						e("div", { className: "mem-detail-row" }, e("span", null, "洞察"), e("b", null, byKind.fact || 0)),
+						e("div", { className: "mem-detail-row" }, e("span", null, "记忆"), e("b", null, byKind.fact || 0)),
 						e("div", { className: "ci-sub", style: { marginTop: 8 } }, "Ctrl+点击=追加/取消 · 拖拽空白=框选"));
 				}
 				if (selectedNode) {
@@ -3935,10 +3946,12 @@ window.__ModuleLoader__.load({
 					var close = e("button", { className: "ci-btn", style: { marginLeft: "auto", padding: "2px 9px" }, onClick: function () { setSelected([]); } }, "关闭");
 					if (n.kind === "fact") {
 						return e("div", { className: "ci-sec" },
-							e("div", { className: "ci-sech" }, "洞察详情", close),
+							e("div", { className: "ci-sech" }, "记忆详情", close),
 							e("div", { className: "mem-key" }, n.key),
 							e("div", { className: "mem-summary", style: { marginBottom: 8 } }, n.summary || "(无摘要)"),
-							detailRow("事实类型", factTypeText[n.factType] || n.factType || "—"),
+							detailRow("记录类型", factTypeText[n.factType] || n.factType || "—"),
+							n.factType === "turn" ? detailRow("轮次 / 动作 / 未决", (n.turn != null ? n.turn : "?") + " / " + (n.actions || 0) + " / " + (n.open || 0)) : null,
+							n.factType === "relation" ? detailRow("关系 / 轮次", (n.relation || "?") + " / " + (n.prevTurn != null ? n.prevTurn : "起") + "→" + (n.curTurn != null ? n.curTurn : "?")) : null,
 							detailRow("生命周期", n.status || "—"),
 							detailRow("置信", Math.round((n.confidence || 0) * 100) + "%"),
 							detailRow("范围", n.scopeLabel || memScope(n.scope)),
