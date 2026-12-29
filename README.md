@@ -156,7 +156,8 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 
 | DSH 版本 | 状态 |
 |---|---|
-| 0.4.0-alpha.1 | 🟡 预览适配已验证（隔离实例，**非 live 切换**）：真实 `opencode-go/deepseek-v4.1-flash` 四插件装载、turn-end 折叠、Tgroup v2 应用/索引、`transcript_expand` 实调、原生 `/compact` → 封存旧卷 → 新卷 Tgroup 通过；extreason / 记忆 / 生产 profile 迁移未验证 |
+| 0.4.0-rc.1 | ✅ 已在隔离 lab 实测（克隆当前生产 profile，真实默认 `cherry-subscription` 模型）：启动/插件装载、turn-end 折叠、Tgroup v2 应用（12 成员）、原生 `/compact` → 旧卷封存 seq=100/新卷续折、`transcript_expand` group 分页（8/12 成员 12,000 字）；extreason 深层/记忆未重测 |
+| 0.4.0-alpha.1 | ✅ 已验证（隔离 lab + 生产升级；真实 `opencode-go` 模型下折叠、Tgroup v2、`transcript_expand`、原生 `/compact` 封存旧卷 → 新卷续折） |
 | 0.3.0-rc.1 | ✅ 已验证（live 实例四插件装载、真实 `turn-end` 折叠 `[A] 7/7`、`compaction/start→summary→end` 18/18/18 闭合、`transcript_expand` 展开正常） |
 | 0.2.2-rc.2 | 🟡 静态差异比对通过（runtime 待验） |
 | 0.2.2-rc.1 | ✅ 已验证（live 实例四插件装载、`turn/end` 折叠提交、转录写入、状态接口 200；`install.ps1` 已适配 npm 扁平布局） |
@@ -175,13 +176,20 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 
 ⚠️ node-semver 只在范围里**某个比较符与该版本 `major.minor.patch` 元组完全一致、且自身带预发布标签**时才放行预发布版本。因此早先的 `>=0.1.5-rc.2` 看似宽松，实际只匹配 `0.1.5-rc.2` 与 `0.2.0`——`0.2.1-rc.5`、`0.2.2-rc.1` 等预发布宿主全被静默排除（插件市场会据此直接丢弃整个条目）。上面这种逐元组列出的写法才是对的。
 
+### DSH 0.4.0-rc.1 适配（2026-12-29）
+
+- **兼容范围不变**：`>=0.4.0-alpha.1 <0.5.0-0` 已覆盖 `0.4.0-rc.1`，无需放宽或版本豁免；v1.10.92 相对 v1.10.91 仅版本声明与实测记录，未改折叠逻辑。
+- **已实测（隔离 lab 克隆当前生产 profile，真实默认 `cherry-subscription/deepseek-v4.1-flash`）**：rc.1 启动无失败；真实模型 5 轮对话、turn-end 折叠 4 轮；预算 2,500 B 下冷降级 12 条 `[T]` 行（18,892→5,843 B）；`[Tgroup]` v2 应用（12 成员、一次模型调用 8,693+156 tokens、再省 2,373 B）；原生 `/compact` 成功 → 封存 v1（5,199 B，轮次 1–4，边界 seq=100/summary）→ 新卷继承轮次、round 5 续折；`transcript_expand {"group":…}` 实调返回 `members=8 chars=12000 totalMembers=12 (more pages)`；注入面板在 rc.1 正常渲染。
+- **差异核对**：`dsh-compaction-basic` 的默认压力阈值由 alpha.1 的 0.8 调为 0.9、headroom 32768，并新增摘要输出空间校验；本插件不设置这些键，沿用默认。`dsh-session`、`dsh-app-boot`、`dsh-tools` 核心文件与 alpha.1 逐字节相同。
+- **仍未验证**：extreason 深层功能（按用户要求暂缓）、记忆插件实跑、rc.1 新子代理配置、自动压力压缩的完整重启闭环。
+
 ### DSH 0.4.0-alpha.1 预览边界（2026-12-24）
 
 - **已验证（隔离 lab，未切换生产）**：`engines.dsh` 增补 `>=0.4.0-alpha.1 <0.5.0-0` 后标准 `dsh plugin add` 可安装；真实付费模型下 12 路 `read` 折叠、`[Tgroup]` v2 生成 + `transcript_expand` 实调、原生 `/compact`（opencode-go 总结）→ 旧卷封存 `v1` → 新卷续号并再次应用 Tgroup、索引读取通过。
 - **0.4 适配改动**：仅在 DSH 0.4.x 折叠时保留**最后一条普通 assistant 回复**在表面（不保留带 tool-call 块的回复），下一折补录恰好一次；否则表面只剩 `[system, compact-checkpoint]`，0.4 原生的 `/compact` 返回 `No compactable history yet.`、自动压力压缩也找不到可压区间。`DSH_CONTEXTINJECTOR_ALPHA_TAIL=0/1` 可强制关/开（默认按宿主版本判断；单测无真实启动器时保持旧行为）。
 - **重启恢复**：重启后 seed 以保留尾条之后的 seq 下限续折；若重启后的首个事件就是原生压缩（早于任何轮末折叠），从 `last-fold` 快照恢复并封存旧卷，已封存哈希不重复封存。
 - **尚未验证**：extreason 在新版子代理配置上的行为（暂缓）；完整生产 profile 迁移（0.4 已移除 `workflow`/`cua-bundle` 等旧包，生产自定义 profile 不能原样复制）；真实 0.4 宿主上重启即遇自动压缩的端到端路径（仅单测模拟）；自动压力压缩的完整额度；记忆插件实跑；0.4 新原生压缩的 `retainTail/quote*` 全参数组合。
-- 生产仍为 DSH 0.3.0-rc.1 + RCS v1.10.90；本仓库的 v1.10.91 / 0.1.52 为待审候选，未发布 npm、未切换生产。
+- 生产于 2026-12-25 升级到 DSH 0.4.0-alpha.1 + RCS v1.10.91；2026-12-29 进一步升级到 0.4.0-rc.1 + v1.10.92（见上）。
 同一份代码内含多代兼容层（0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.7 / 0.1.5），无需按宿主版本换分支。
 
 ## 目录结构
