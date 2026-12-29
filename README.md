@@ -156,6 +156,7 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 
 | DSH 版本 | 状态 |
 |---|---|
+| 0.4.0-rc.2 | ✅ 已在隔离 lab 实测（克隆当前生产 profile，真实默认 `cherry-subscription` 模型）：启动/插件装载；turn-end 折叠、Tgroup v2 应用（12 成员）、原生 `/compact` 封存旧卷→新卷续折、`transcript_expand` group 分页、轮对记忆与图谱均通过 |
 | 0.4.0-rc.1 | ✅ 已在隔离 lab 实测（克隆当前生产 profile，真实默认 `cherry-subscription` 模型）：启动/插件装载、turn-end 折叠、Tgroup v2 应用（12 成员）、原生 `/compact` → 旧卷封存 seq=100/新卷续折、`transcript_expand` group 分页（8/12 成员 12,000 字）；记忆未重测 |
 | 0.4.0-alpha.1 | ✅ 已验证（隔离 lab + 生产升级；真实 `opencode-go` 模型下折叠、Tgroup v2、`transcript_expand`、原生 `/compact` 封存旧卷 → 新卷续折） |
 | 0.3.0-rc.1 | ✅ 已验证（live 实例四插件装载、真实 `turn-end` 折叠 `[A] 7/7`、`compaction/start→summary→end` 18/18/18 闭合、`transcript_expand` 展开正常） |
@@ -176,6 +177,13 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 
 ⚠️ node-semver 只在范围里**某个比较符与该版本 `major.minor.patch` 元组完全一致、且自身带预发布标签**时才放行预发布版本。因此早先的 `>=0.1.5-rc.2` 看似宽松，实际只匹配 `0.1.5-rc.2` 与 `0.2.0`——`0.2.1-rc.5`、`0.2.2-rc.1` 等预发布宿主全被静默排除（插件市场会据此直接丢弃整个条目）。上面这种逐元组列出的写法才是对的。
 
+### DSH 0.4.0-rc.2 适配（2026-12-30）
+
+- **兼容范围不变**：`>=0.4.0-alpha.1 <0.5.0-0` 已覆盖 `0.4.0-rc.2`，无需放宽或版本豁免；v1.10.93 相对 v1.10.92 仅版本声明与实测记录，未改折叠或记忆逻辑。
+- **rc.1→rc.2 变更面**：官方升级指南只有一项 POSIX 新文件默认权限（write/apply_patch 新建文件请求 0644、受 umask 限制），不涉及 RCS 在 Windows 生产使用的路径。
+- **已实测（隔离 lab 克隆当前生产 profile，真实默认 `cherry-subscription/deepseek-v4.1-flash`）**：rc.2 启动无失败；5 轮对话、turn-end 折叠 5 轮；预算 2,500 B 下冷降级 12 条 `[T]` 行（19,027→5,962 B，省 13,065 B）；`[Tgroup]` v2 应用（12 成员、组 `tg1-a2b21e5c834c9db0`、一次模型调用 8,795+156 tokens、再省 2,395 B）；原生 `/compact` 成功 → 封存 v1（5,314 B、轮次 1–4、边界 seq=114/summary）→ 新卷继承轮次、round 5 续折（17,865→3,872 B）；`transcript_expand {"group":…}` 实调返回 `members=8 chars=12000 totalMembers=12 (more pages)`；轮对记忆在新库生成 4 张轮卡 / 4 条关系（turnPairThrough=5），记忆图谱 API 200 且 UI 正常渲染。
+- **测试边界**：第 1 轮时 lab 的记忆插件尚未开启，因此第 1 轮未生成轮卡；轮卡从第 2 轮起覆盖到第 5 轮。自动压力压缩与重启即压缩仍沿用既有单测覆盖，未在本轮重新实跑。
+
 ### DSH 0.4.0-rc.1 适配（2026-12-29）
 
 - **兼容范围不变**：`>=0.4.0-alpha.1 <0.5.0-0` 已覆盖 `0.4.0-rc.1`，无需放宽或版本豁免；v1.10.92 相对 v1.10.91 仅版本声明与实测记录，未改折叠逻辑。
@@ -190,7 +198,7 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 - **0.4 适配改动**：仅在 DSH 0.4.x 折叠时保留**最后一条普通 assistant 回复**在表面（不保留带 tool-call 块的回复），下一折补录恰好一次；否则表面只剩 `[system, compact-checkpoint]`，0.4 原生的 `/compact` 返回 `No compactable history yet.`、自动压力压缩也找不到可压区间。`DSH_CONTEXTINJECTOR_ALPHA_TAIL=0/1` 可强制关/开（默认按宿主版本判断；单测无真实启动器时保持旧行为）。
 - **重启恢复**：重启后 seed 以保留尾条之后的 seq 下限续折；若重启后的首个事件就是原生压缩（早于任何轮末折叠），从 `last-fold` 快照恢复并封存旧卷，已封存哈希不重复封存。
 - **尚未验证**：完整生产 profile 迁移（0.4 已移除 `workflow`/`cua-bundle` 等旧包，生产自定义 profile 不能原样复制）；真实 0.4 宿主上重启即遇自动压缩的端到端路径（仅单测模拟）；自动压力压缩的完整额度；记忆插件实跑；0.4 新原生压缩的 `retainTail/quote*` 全参数组合。
-- 生产于 2026-12-25 升级到 DSH 0.4.0-alpha.1 + RCS v1.10.91；2026-12-29 进一步升级到 0.4.0-rc.1 + v1.10.92，并退役 EXTREASON（package 0.1.54 / manifest 0.1.98；CONTEXTinjector 逻辑不变）。
+- 生产于 2026-12-25 升级到 DSH 0.4.0-alpha.1 + RCS v1.10.91；2026-12-29 进一步升级到 0.4.0-rc.1 + v1.10.92，并退役 EXTREASON（package 0.1.54 / manifest 0.1.98；CONTEXTinjector 逻辑不变）；2026-12-30 升级到 0.4.0-rc.2 + v1.10.93（package 0.1.60 / manifest 0.1.104；折叠逻辑不变）。
 同一份代码内含多代兼容层（0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.7 / 0.1.5），无需按宿主版本换分支。
 
 ## 目录结构

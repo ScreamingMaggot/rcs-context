@@ -1,7 +1,7 @@
 {
   "name": "rcs-context",
-  "version": "0.1.59",
-  "description": "RCS — fold repeated tool output without losing the original, keep an auditable transcript, and compile adjacent turns into episodic memory. DeepSeek Harness plugin bundle: context folding, append-only transcript, and external memory with rcs:// addressing, L0/L1/L2 layers, directory-aware search, retrieval traces, a deterministic durability gate, host-verified semantic proposals, and a file-state janitor. Compatible with DSH 0.1.5-rc.2 through 0.3.0-rc.1, plus 0.4.0-alpha.1 through 0.4.0-rc.1 support (lab-verified; see README). MIT.",
+  "version": "0.1.60",
+  "description": "RCS — fold repeated tool output without losing the original, keep an auditable transcript, and compile adjacent turns into episodic memory. DeepSeek Harness plugin bundle: context folding, append-only transcript, and external memory with rcs:// addressing, L0/L1/L2 layers, directory-aware search, retrieval traces, a deterministic durability gate, host-verified semantic proposals, and a file-state janitor. Compatible with DSH 0.1.5-rc.2 through 0.3.0-rc.1, plus 0.4.0-alpha.1 through 0.4.0-rc.2 support (lab-verified; see README). MIT.",
   "type": "module",
   "main": "./web/contextinjector.mjs",
   "exports": {
