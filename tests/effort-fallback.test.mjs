@@ -163,8 +163,10 @@ store.ingest({ sid, seq: 1, kind: 'user_turn', key: 'u1', value: { text: TEXT },
   }
   const c = new MemoryCompiler(store, { foldGraceMs: 0, maxEvents: 40 })
   process.env.DSH_MEMORY_AUX_RETRY_MS = '0,0' // 退避读在调用时，测试里关掉真实等待
+  process.env.DSH_AUX_FALLBACK_MODELS = 'ollama-local/qwen3.5:4b,ollama-local/qwen3-8b-q4:latest'
   const r = await c.compileSession({ sid: sid3, workspace: ws, llm, route: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' } })
   delete process.env.DSH_MEMORY_AUX_RETRY_MS
+  delete process.env.DSH_AUX_FALLBACK_MODELS
   // 主路由 3 枪 + 两个本地回退路由各 3 枪：全部不可用时如实失败，不谎报成功。
   check('⑤b 所有路由都不可用 ⇒ 逐条重试后如实失败', r.ok === false && calls === 9, JSON.stringify({ ok: r.ok, calls }))
   check('⑤b 尝试过哪些模型可读', Array.isArray(r.tried) && r.tried.length === 3 && r.tried[0].includes('deepseek-v4.1-flash'), JSON.stringify(r.tried))

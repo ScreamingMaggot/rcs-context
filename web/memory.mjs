@@ -3430,8 +3430,8 @@ export function auxRetryWaits(env = process.env) {
 }
 
 // 路由级不可用（模型下线/改名）重试没有意义，只有换一条路由才有产出。回退清单：
-// control.auxFallbackRoutes（数组，热读） > env DSH_AUX_FALLBACK_MODELS（逗号分隔） > 本机 ollama。
-// 默认取本地两个模型：它们都声明了 off 档，不会为了压缩再额外付一份思考 token。
+// control.auxFallbackRoutes（数组，热读） / env DSH_AUX_FALLBACK_MODELS（逗号分隔）。
+// 不内置任何本机或第三方模型：备用路由只能由用户显式选择（面板从 DSH 注册模型里选）。
 const AUX_ROUTE_DEAD_RE = /Model is unavailable|no configured model|UNKNOWN_MODEL|model.{0,16}(not found|unavailable|does not exist)|unsupported model|no condense route|route missing/i
 
 export function parseRouteSpec(spec) {
@@ -3443,16 +3443,10 @@ export function parseRouteSpec(spec) {
 
 export function auxFallbackRoutes(control = {}, env = process.env) {
   const raw = []
-  // 首选回退 = 你已经为压缩选定的那条路由（control.condenseProvider/Model）。同一 provider 下
-  // 另一个模型通常最先可用、也不需要额外配置；真机教训：记忆被钉在 minimax（上游下线），
-  // 而折叠用的 deepseek-v4.1-flash 一直是通的。
-  if (control?.condenseProvider && control?.condenseModel) raw.push(control.condenseProvider + '/' + control.condenseModel)
+  // 记忆只使用用户在「备用模型」里显式选定的路由；不再自动借用折叠压缩路由或任何内置模型。
   if (Array.isArray(control?.auxFallbackRoutes)) raw.push(...control.auxFallbackRoutes)
   if (env.DSH_AUX_FALLBACK_MODELS) raw.push(...String(env.DSH_AUX_FALLBACK_MODELS).split(','))
-  // 本机两个模型**永远排在最后兜底**：不能因为"配置里已经有路由"就把兜底砍掉——
-  // 真机踩过：首选回退恰好等于主路由（都被设成 minimax），候选表被去重后成了空表，
-  // 于是一次回退都没发生。兜底是否被用到由主路由是否失败决定，不由配置长度决定。
-  raw.push('ollama-local/qwen3.5:4b', 'ollama-local/qwen3-8b-q4:latest')
+  // 没有显式配置就没有备用路由；不再偷偷落到本机 Ollama 的固定模型。
   const out = []
   const seen = new Set()
   for (const s of raw) {

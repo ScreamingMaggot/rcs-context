@@ -111,6 +111,9 @@ async function memorySnapshot(sessionId = null, opts = {}) {
       provider: typeof control?.memoryLlmProvider === 'string' && control.memoryLlmProvider ? control.memoryLlmProvider : null,
       model: typeof control?.memoryLlmModel === 'string' && control.memoryLlmModel ? control.memoryLlmModel : null,
     },
+    auxFallbackRoutes: Array.isArray(control?.auxFallbackRoutes)
+      ? control.auxFallbackRoutes.filter((x) => typeof x === 'string' && x.trim()).slice(0, 8)
+      : [],
     inflight: sessionId ? readMemoryInflight(sessionId) : null,
     // 记忆整理：下次自动时间、进行中阶段、上次结果（均按会话存档；无会话时只有开关与间隔）。
     consolidate: (() => {
@@ -491,6 +494,12 @@ async function memoryGraph(sessionId = null, opts = {}) {
     const factTotal = Number(one(`SELECT COUNT(*) n FROM records
       WHERE kind IN ('insight','turn_card','turn_link') AND status IN ('active','stale','historical','superseded')${rangeSql}${focusSql}${sinceSql}`,
       ...rangeArgs, ...focusArgs, ...sinceArgs)?.n ?? 0)
+    // v0.2.0 panel overview: expose meaningful fact kinds separately from raw event
+    // records. The UI used to show raw active-record totals as if they were memories;
+    // that number is dominated by event mirrors and says nothing about turn memory.
+    const kindTotals = new Map(all(`SELECT kind, COUNT(*) n FROM records
+      WHERE kind IN ('insight','turn_card','turn_link') AND status IN ('active','stale','historical','superseded')${rangeSql}${focusSql}${sinceSql}
+      GROUP BY kind`, ...rangeArgs, ...focusArgs, ...sinceArgs).map((r) => [String(r.kind), Number(r.n) || 0]))
     const scopeFactCounts = new Map(all(`SELECT scope, COUNT(*) n FROM records
       WHERE kind IN ('insight','turn_card','turn_link') AND status IN ('active','stale','historical','superseded')${rangeSql}${sinceSql}
       GROUP BY scope`, ...rangeArgs, ...sinceArgs).map((r) => [String(r.scope), Number(r.n) || 0]))
@@ -576,6 +585,9 @@ async function memoryGraph(sessionId = null, opts = {}) {
         facts: factNodes.length,
         activeFacts: factNodes.filter((x) => x.status === 'active').length,
         factTotal,
+        turnCards: kindTotals.get('turn_card') || 0,
+        turnLinks: kindTotals.get('turn_link') || 0,
+        insights: kindTotals.get('insight') || 0,
         factLimit,
         sinceTs,
         hasMore,
@@ -1590,6 +1602,29 @@ export default {
           return
         }
         const q = String(req.url || '')
+        // ?all=1：一次返回所有已注册 provider 的模型，供记忆面板的单一模型选择器使用。
+        // 模型清单只来自 DSH 的 llm 服务（listProviders/listModels），RCS 不内置任何模型名。
+        if (req.method === 'GET' && /[?&]all=1(&|$)/.test(q)) {
+          Promise.resolve().then(async () => {
+            let providers = []
+            try {
+              providers = (llm.listProviders?.() ?? []).map((p) => (typeof p === 'string' ? { id: p, name: p } : { id: p?.id, name: p?.name || p?.id })).filter((p) => !!p.id)
+            } catch { providers = [] }
+            const buckets = await Promise.all(providers.map(async (p) => {
+              try {
+                const ms = await llm.listModels(p.id)
+                return (ms ?? []).map((m) => {
+                  const id = typeof m === 'string' ? m : m?.id
+                  if (!id) return null
+                  const name = typeof m === 'string' ? m : (m?.name || m?.id)
+                  return { id, name, provider: p.id, providerName: p.name || p.id }
+                }).filter(Boolean)
+              } catch { return [] }
+            }))
+            sendJson(res, 200, { ok: true, llmAvailable: true, providers, models: buckets.flat(), current })
+          }).catch((err) => sendJson(res, 200, { ok: false, llmAvailable: true, providers: [], models: [], current, error: String(err?.message ?? err) }))
+          return
+        }
         const pm = /[?&]provider=([^&]+)/.exec(q)
         if (pm) { sendModels(decodeURIComponent(pm[1])); return }
         let providers = []
@@ -1929,6 +1964,16 @@ export default {
             if (p && m) { next.memoryConsolidateManualProvider = p; next.memoryConsolidateManualModel = m }
             else { delete next.memoryConsolidateManualProvider; delete next.memoryConsolidateManualModel }
           }
+          // 备用模型：仅接受成对且格式合法的显式配置；空数组 = 主模型失败时不换路。
+          if (args != null && 'auxFallbackRoutes' in args) {
+            const raw = Array.isArray(args.auxFallbackRoutes) ? args.auxFallbackRoutes : []
+            const routes = raw
+              .map((x) => (typeof x === 'string' ? x.trim() : ''))
+              .filter((x) => /^[^/]+\/.+$/.test(x))
+              .slice(0, 8)
+            if (routes.length) next.auxFallbackRoutes = routes
+            else delete next.auxFallbackRoutes
+          }
           next.updatedAt = Date.now()
           const ok = writeJson(CONTROL_FILE, next)
           const ctrlNow = readControl()
@@ -1944,6 +1989,7 @@ export default {
               model: typeof ctrlNow?.memoryConsolidateManualModel === 'string' && ctrlNow.memoryConsolidateManualModel ? ctrlNow.memoryConsolidateManualModel : null,
             },
             janitorRoute: routePairOf(ctrlNow?.memoryJanitorProvider, ctrlNow?.memoryJanitorModel),
+            auxFallbackRoutes: Array.isArray(ctrlNow?.auxFallbackRoutes) ? ctrlNow.auxFallbackRoutes : [],
             envLocked: envLockOf(),
           })
         })

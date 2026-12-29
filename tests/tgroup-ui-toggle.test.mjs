@@ -108,7 +108,7 @@ test('client bundle：开关渲染并 POST tgroupEnabled（静态接线检查）
   assert.ok(src.includes("function setTgroup(on)"))
   assert.ok(src.includes("tgroupEnabled: !!on"))
   assert.ok(src.includes("setTgroup(!tgOn)"))
-  assert.ok(src.includes("旧轮工具组整理 Tgroup（实验）"))
+  assert.ok(src.includes("旧轮工具组整理"))
   assert.ok(src.includes("setTgroup"))
 })
 

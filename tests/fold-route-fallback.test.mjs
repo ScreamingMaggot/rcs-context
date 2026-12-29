@@ -1,5 +1,5 @@
 // 折叠侧的路由降级：模型被上游摘掉（Model is unavailable）或宿主没配这个 id（UNKNOWN_MODEL）
-// 时，重试同一条毫无意义——必须换路由，且本机 ollama 明明在跑就该接住。
+// 时，重试同一条毫无意义——必须换路由；备用路由只来自用户显式配置，不内置本机模型。
 // 真机事故（11-02 18:39）：把压缩模型选成 deepseek-v4.1-flash-free，宿主直接 UNKNOWN_MODEL，
 // 整折无损回退，而本地 ollama 全程在线、折叠侧没有任何降级。
 import { mkdirSync, mkdtempSync, copyFileSync } from 'node:fs'
@@ -47,8 +47,10 @@ const mkIo = (llm, fallbackRoutes) => ({
 check('⓪ UNKNOWN_MODEL 判为路由死亡', isRouteDead('UNKNOWN_MODEL: pi-ai provider "opencode-go" has no configured model "deepseek-v4.1-flash-free"'))
 check('⓪ 鉴权错不算路由死亡', isRouteDead('INVALID_REQUEST:401: invalid api key') === false)
 {
+  const empty = auxFallbackRoutes({}, {})
+  check('⓪ 无配置时没有内置备用模型', empty.length === 0, JSON.stringify(empty))
   const fb = auxFallbackRoutes({ condenseProvider: 'opencode-go', condenseModel: 'deepseek-v4.1-flash-free' }, {})
-  check('⓪ 回退表含本机 ollama', fb.some((r) => r.provider === 'ollama-local'), JSON.stringify(fb))
+  check('⓪ 回退表只含显式压缩路由', fb.length === 1 && fb[0].model === 'deepseek-v4.1-flash-free', JSON.stringify(fb))
 }
 
 /* ① 主路由被宿主拒 ⇒ 本机接住并真的折了 */
@@ -56,9 +58,9 @@ check('⓪ 鉴权错不算路由死亡', isRouteDead('INVALID_REQUEST:401: inval
   const box = mkLlm((req) => (req.provider === 'opencode-go'
     ? errChunks('UNKNOWN_MODEL', 'pi-ai provider "opencode-go" has no configured model "deepseek-v4.1-flash-free"')
     : okChunks('结论：端口保持 8787。')))
-  const io = mkIo(box.llm, auxFallbackRoutes({ condenseProvider: 'opencode-go', condenseModel: 'deepseek-v4.1-flash-free' }, {}))
+  const io = mkIo(box.llm, auxFallbackRoutes({ condenseProvider: 'opencode-go', condenseModel: 'deepseek-v4.1-flash-free', auxFallbackRoutes: ['ollama-local/qwen3.5:4b'] }, {}))
   const out = await applyCondense(rowsOf(`[A] ${A}`), 'single', io)
-  check('① 主路由不可用 ⇒ 本机兜底完成折叠', out.stat.folded === 1 && out.stat.fallback === 0, JSON.stringify({ f: out.stat.folded, b: out.stat.fallback }))
+  check('① 主路由不可用 ⇒ 显式备用模型完成折叠', out.stat.folded === 1 && out.stat.fallback === 0, JSON.stringify({ f: out.stat.folded, b: out.stat.fallback }))
   check('① 记录指向实际服务的路由', io.fallbackRoute && io.fallbackRoute.model === 'qwen3.5:4b', JSON.stringify(io.fallbackRoute))
   check('① 先试主路由再试本机', box.reqs[0].provider === 'opencode-go' && box.reqs.some((r) => r.provider === 'ollama-local'), JSON.stringify(box.reqs.map((r) => r.provider + '/' + r.model)))
 }

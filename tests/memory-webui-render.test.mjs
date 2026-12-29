@@ -115,6 +115,10 @@ const snapshot = {
 //           traces, traceTrigger, traceDetail, traceDetailErr, metrics, janitorMsg
 seed = [snapshot, null, false, 'current', 'graph', 'all', 'active', '', [], null, { x: 0, y: 0, k: 1 }, null, '', '', [], [], null, null, null, { w: 900, h: 560 }, null, false, 0, { sig: '', facts: [], cursor: null, hasMore: false, pages: 0, loading: false, err: null }, snapshot.graph, null,
   { sig: '', rows: [], cursor: null, hasMore: false, loading: false, err: null }, '', null, null, null, null]
+seed[32] = [
+  { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash 1214', provider: 'opencode-go', providerName: 'OpenCode Go' },
+  { id: 'deepseek-chat', name: 'DeepSeek Chat', provider: 'deepseek-account', providerName: 'DeepSeek Account' },
+]
 hook = 0
 function renderTree(n) {
   if (Array.isArray(n)) return n.map(renderTree)
@@ -160,7 +164,7 @@ check('② 范围默认当前上下文', !!selByValue('current'), gselects.map((
 check('③ 范围选项可读', gtext.includes('当前上下文') && gtext.includes('本工作区') && gtext.includes('本会话私有') && gtext.includes('全部'))
 check('③b 时间窗可选', !!selByValue('0') && gtext.includes('全部时间') && gtext.includes('最近 7 天')
   && gtext.includes('最近 30 天') && gtext.includes('最近 90 天'))
-check('④ 概览条按当前上下文计数', gtext.includes('全库活跃记录') && gtext.includes('当前上下文记录') && gtext.includes('当前有效洞察') && gtext.includes('本会话私有记录'), gtext.slice(0, 160))
+check('④ 概览卡按当前范围显示轮卡/关系/长期事实/错误', gtext.includes('轮卡') && gtext.includes('轮关系') && gtext.includes('长期事实') && gtext.includes('错误记录') && gtext.includes('每轮一张'), gtext.slice(0, 220))
 check('⑤ 图谱画出工作区/会话节点', gtext.includes('TESTSPACE') && gtext.includes('「评估课表工具基础功能」'))
 check('⑤b 节点计数按当前可见事实', gtext.includes('TESTSPACE · 1'))
 check('⑥ 图谱事实可读', gtext.includes('Alpha 的端口是 8848'))
@@ -210,7 +214,7 @@ check('⑲ 双击可见事实不重置过滤器', !!lt2selects.find((s) => s.pro
 
 const stree = render('settings')
 const stext = walkText(stree)
-check('⑯ 设置页四个 KPI', stext.includes('全部活跃') && stext.includes('全部有效洞察') && stext.includes('工作区') && stext.includes('待处理错误'))
+check('⑯ 设置页四个 KPI', stext.includes('活跃记录') && stext.includes('长期事实') && stext.includes('工作区') && stext.includes('待处理错误'))
 check('⑰ 开关与模型/数据库区在设置页', stext.includes('开关') && stext.includes('编译模型') && stext.includes('数据库') && stext.includes('自动整理'))
 check('⑱ 整理信息不与图谱混排', !stext.includes('全库活跃') || !stext.includes('图谱'), true)
 
@@ -311,6 +315,16 @@ check('㉛ 设置页文件巡检入口', s2text.includes('文件巡检') && s2te
   && s2text.includes('30 分钟') && s2text.includes('刷新 7') && s2text.includes('失效 2')
   && s2text.includes('ollama-local / qwen3:4b'),
   s2text.slice(0, 260))
+const s2selects = collect(s2tree, (n) => n.type === 'select')
+const manualSel = s2selects.find((s) => String(s.props.value).startsWith('spark::'))
+const janitorSel = s2selects.find((s) => String(s.props.value).startsWith('ollama-local::'))
+check('㉛a 手动整理与巡检都有模型下拉框', !!manualSel && !!janitorSel
+  && s2text.includes('手动整理模型') && s2text.includes('巡检模型')
+  && s2text.includes('当前配置，未在 DSH 模型列表'), s2text.slice(0, 260))
+check('㉛b 模型选项来自 DSH 注册目录', !!manualSel && !!janitorSel
+  && walkText(manualSel).includes('OpenCode Go / DeepSeek V4.1 Flash 1214')
+  && walkText(janitorSel).includes('DeepSeek Account / DeepSeek Chat')
+  && walkText(manualSel).includes('跟随最近编译模型') && walkText(janitorSel).includes('跟随整理/编译路由'))
 seed[30] = {
   compile: { success: 3, failure: 1, total: 4 }, retrieval: { success: 1, failure: 1, total: 2 },
   injection: { hit: 1, miss: 1, total: 2 }, vector: { armHit: 2, armMiss: 1, embedFail: 0, skippedExact: 3 }, lastUpdated: now,
@@ -331,6 +345,10 @@ check('㉝ 轨迹/巡检/向量数据面已接线', /\/api\/memory\/traces\?/.te
   && /\/api\/memory\/janitor/.test(clientSrc)
   && /memoryJanitorEnabled/.test(clientSrc)
   && /data\.janitor/.test(clientSrc) && /data\.vector/.test(clientSrc))
+check('㉝b 模型选择不再写死本机模型建议', !clientSrc.includes('可选本地轻量模型')
+  && clientSrc.includes('/api/context-inject/models?all=1')
+  && clientSrc.includes('手动整理模型') && clientSrc.includes('巡检模型'),
+  'client source')
 
 // 注入页「请求结构」：一次折叠可能有数百个同质节点，平铺会把面板撑成字墙（实测 303 节点）。
 // 契约：一行摘要（节点数/总字节/最大的四组）+ 默认收起的明细（分组统计 + 逐节点）。保持逐节点可核验。

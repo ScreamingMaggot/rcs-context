@@ -238,8 +238,7 @@ export function auxFallbackRoutes(control = {}, env = process.env) {
   if (control?.condenseProvider && control?.condenseModel) raw.push(control.condenseProvider + '/' + control.condenseModel)
   if (Array.isArray(control?.auxFallbackRoutes)) raw.push(...control.auxFallbackRoutes)
   if (env.DSH_AUX_FALLBACK_MODELS) raw.push(...String(env.DSH_AUX_FALLBACK_MODELS).split(','))
-  // 本机模型恒列最后兜底：它由宿主配置直接可用，且不花外部额度。
-  raw.push('ollama-local/qwen3.5:4b', 'ollama-local/qwen3-8b-q4:latest')
+  // 不内置任何固定模型：备用路由只能来自显式配置（control 或环境变量）。
   const out = []
   const seen = new Set()
   for (const s of raw) {

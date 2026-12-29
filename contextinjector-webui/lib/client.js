@@ -377,7 +377,7 @@ window.__ModuleLoader__.load({
 		// v1.10.85 · Inject panel redesign stylesheet (kept beside the legacy shared .ci-* rules so memory UI is untouched)
 		var INJ_CSS = `
 /* ===== v1.10.85 · Inject panel redesign (scoped to .inj-root) ===== */
-.ci-root.inj-root{
+.ci-root.inj-root,.ci-root.mem-root{
  --ci-card:var(--dsw-alias-bg-layer-1,#1f2025);
  --ci-line:var(--dsw-alias-border-l2,rgba(255,255,255,.09));
  --ci-line-strong:var(--dsw-alias-border-l3,rgba(255,255,255,.15));
@@ -399,7 +399,7 @@ window.__ModuleLoader__.load({
  color:var(--ci-text); font-size:13px; line-height:1.55;
 }
 @media (prefers-color-scheme:light){
- .ci-root.inj-root{
+ .ci-root.inj-root,.ci-root.mem-root{
   --ci-text:#182030; --ci-mut:#566176; --ci-dim:#7d8799;
   --ci-tile:rgba(24,44,84,.045); --ci-tile-hover:rgba(24,44,84,.075); --ci-inset:rgba(24,44,84,.035);
   --ci-shadow:0 7px 22px rgba(25,35,60,.07);
@@ -780,6 +780,151 @@ window.__ModuleLoader__.load({
 .inj-ctx button:hover:not(:disabled){background:var(--ci-tile-hover)}
 .inj-ctx button:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion:reduce){.inj-loading-spinner,.inj-pulse-dot,.inj-status-dot,.inj-switch,.inj-switch-thumb,.inj-master-thumb,.inj-master-track{animation:none!important;transition:none!important}}
+;
+
+/* ===== v0.2.0 · panel refresh: shared visual language + Memory redesign ===== */
+.ci-root.inj-root{max-width:1320px;margin:0 auto;padding:22px 24px 34px}
+.ci-root.inj-root .inj-hero{border-radius:18px;padding:20px 22px;box-shadow:0 14px 34px rgba(0,0,0,.16)}
+.ci-root.inj-root .inj-hero::before{height:1px;opacity:.62}
+.ci-root.inj-root .inj-card{border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.018),rgba(255,255,255,0) 64px),var(--ci-card);box-shadow:0 1px 0 rgba(255,255,255,.02) inset,0 8px 24px rgba(0,0,0,.12)}
+.ci-root.inj-root .inj-main,.ci-root.inj-root .inj-rail{max-height:calc(100vh - 204px)}
+@media (max-width:1020px){.ci-root.inj-root .inj-main,.ci-root.inj-root .inj-rail{max-height:none}}
+.ci-root.inj-root .inj-card .inj-eyebrow{font-size:9.5px;letter-spacing:.13em;color:var(--ci-dim)}
+
+.ci-root.mem-root{max-width:1320px;margin:0 auto;padding:22px 24px 34px;box-sizing:border-box;color:var(--ci-text);font-size:13px;line-height:1.55}
+.ci-root.mem-root *{box-sizing:border-box}
+.ci-root.mem-root h1{margin:0;font-size:23px;line-height:1.25;font-weight:720;letter-spacing:-.02em;color:var(--ci-text)}
+.ci-root.mem-root p{margin:0}
+.ci-root.mem-root button{font-family:inherit}
+.ci-root.mem-root button:focus-visible,.ci-root.mem-root input:focus-visible,.ci-root.mem-root select:focus-visible,.ci-root.mem-root summary:focus-visible{outline:2px solid var(--ci-blue);outline-offset:2px}
+.mem-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:20px 22px;border:1px solid var(--ci-line);border-radius:18px;overflow:hidden;background:radial-gradient(520px 180px at 0% 0%,var(--ci-blue-bg),transparent 72%),radial-gradient(380px 200px at 100% 0%,var(--ci-violet-bg),transparent 74%),var(--ci-card);box-shadow:0 14px 34px rgba(0,0,0,.16)}
+.mem-hero::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,var(--ci-blue),var(--ci-teal) 55%,var(--ci-violet));opacity:.62}
+.mem-hero-main{display:flex;align-items:flex-start;gap:14px;min-width:0}
+.mem-logo{width:46px;height:46px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ci-blue);background:var(--ci-blue-bg);border:1px solid var(--ci-blue-line)}
+.mem-hero-text{min-width:0}
+.mem-eyebrow{font-size:9.5px;line-height:1.5;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ci-dim);margin-bottom:2px}
+.mem-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mem-hero-sub{margin-top:5px;font-size:12px;line-height:1.65;color:var(--ci-mut);max-width:700px}
+.mem-hero-actions{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.mem-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--ci-line);background:var(--ci-tile);color:var(--ci-mut);font-size:10.5px;font-weight:620;line-height:1.5;white-space:nowrap}
+.mem-pill-dot{width:6px;height:6px;border-radius:50%;background:var(--ci-dim);flex:none}
+.mem-pill.is-on{color:var(--ci-green);border-color:var(--ci-green-line);background:var(--ci-green-bg)}
+.mem-pill.is-on .mem-pill-dot{background:var(--ci-green);box-shadow:0 0 0 3px var(--ci-green-bg)}
+.mem-pill.is-off{color:var(--ci-mut)}
+.mem-refresh{appearance:none;border:1px solid var(--ci-line-strong);background:var(--ci-tile);color:var(--ci-text);border-radius:9px;padding:6px 13px;font-size:11.5px;line-height:1.45;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.mem-refresh:hover{border-color:var(--ci-blue-line);background:var(--ci-blue-bg);color:var(--ci-text)}
+.ci-root.mem-root .mem-state{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;border:1px solid var(--ci-line);background:var(--ci-tile);color:var(--ci-mut);font-size:10px;font-weight:620;line-height:1.5;white-space:nowrap}
+.mem-state-dot{width:6px;height:6px;border-radius:50%;background:var(--ci-dim);flex:none}
+.ci-root.mem-root .mem-state.on{color:var(--ci-green);border-color:var(--ci-green-line);background:var(--ci-green-bg)}
+.ci-root.mem-root .mem-state.on .mem-state-dot{background:var(--ci-green)}
+.ci-root.mem-root .mem-state.pending{color:var(--ci-amber);border-color:var(--ci-amber-line);background:var(--ci-amber-bg)}
+.ci-root.mem-root .mem-state.pending .mem-state-dot{background:var(--ci-amber)}
+.ci-root.mem-root .mem-state.off{color:var(--ci-mut);border-color:var(--ci-line);background:var(--ci-tile)}
+.mem-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0 14px}
+.ci-root.mem-root .mem-tabs{display:inline-flex;align-items:center;gap:3px;margin:0;padding:4px;border:1px solid var(--ci-line);border-radius:13px;background:var(--ci-card);box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+.ci-root.mem-root .mem-tab{appearance:none;font-family:inherit;font-size:12.5px;line-height:1.5;font-weight:600;padding:6px 17px;border:0;border-radius:9px;background:transparent;color:var(--ci-mut);cursor:pointer;transition:background .15s ease,color .15s ease}
+.ci-root.mem-root .mem-tab:hover{color:var(--ci-text);background:var(--ci-tile)}
+.ci-root.mem-root .mem-tab.on{color:var(--ci-text);background:var(--ci-blue-bg);box-shadow:0 0 0 1px var(--ci-blue-line) inset}
+.mem-tabs-note{font-size:10.5px;color:var(--ci-dim);white-space:normal}
+.ci-root.mem-root .mem-off{display:flex;align-items:center;gap:8px;padding:9px 12px;margin-top:10px;border-radius:11px;border:1px solid var(--ci-amber-line);background:var(--ci-amber-bg);font-size:11px;line-height:1.55;color:var(--ci-mut)}
+.ci-root.mem-root .ci-err{margin:10px 0;padding:8px 10px;border:1px solid var(--ci-red-line);border-radius:10px;background:var(--ci-red-bg);color:var(--ci-red);font-size:11.5px}
+.mem-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.mem-ov-card{position:relative;min-width:0;padding:12px 13px;border:1px solid var(--ci-line);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.018),rgba(255,255,255,0) 60px),var(--ci-card);box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+.mem-ov-lab{display:flex;align-items:center;gap:6px;font-size:10.5px;line-height:1.5;color:var(--ci-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mem-ov-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--ci-dim)}
+.mem-ov-card.is-turn .mem-ov-dot{background:var(--ci-teal)}
+.mem-ov-card.is-relation .mem-ov-dot{background:var(--ci-amber)}
+.mem-ov-card.is-insight .mem-ov-dot{background:var(--ci-blue)}
+.mem-ov-card.is-error .mem-ov-dot{background:var(--ci-dim)}
+.mem-ov-card.is-warn .mem-ov-dot{background:var(--ci-amber)}
+.mem-ov-card.is-warn .mem-ov-val{color:var(--ci-amber)}
+.mem-ov-val{display:block;margin-top:3px;font-size:22px;line-height:1.25;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mem-ov-sub{display:block;margin-top:2px;font-size:10px;line-height:1.5;color:var(--ci-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci-root.mem-root .ci-cols{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:16px;align-items:start;flex-wrap:nowrap}
+.ci-root.mem-root .ci-main{flex:none;width:auto;min-width:0;max-height:calc(100vh - 288px);min-height:520px;overflow-y:auto;overscroll-behavior:contain;padding:2px 6px 22px 2px;scrollbar-width:thin;scrollbar-color:var(--ci-line-strong) transparent}
+.ci-root.mem-root .ci-rail{flex:none;width:auto;min-width:0;max-width:none;max-height:calc(100vh - 288px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:2px 4px 22px 0;scrollbar-width:thin;scrollbar-color:var(--ci-line-strong) transparent}
+.ci-root.mem-root .mem-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:7px 8px;margin:0 0 10px;padding:12px 14px;border:1px solid var(--ci-line);border-radius:14px;background:var(--ci-card)}
+.mem-toolbar-label{font-size:10px;letter-spacing:.02em;color:var(--ci-dim);margin-left:2px}
+.ci-root.mem-root .mem-toolbar .ci-sel{height:32px;line-height:30px;min-width:104px;max-width:160px;padding:0 9px;border:1px solid var(--ci-line);border-radius:9px;background:var(--ci-tile);color:var(--ci-text);font-size:11.5px}
+.ci-root.mem-root .mem-toolbar .mem-search{min-width:160px;flex:1 1 160px;max-width:260px;padding:0 10px}
+.ci-root.mem-root .mem-toolbar .ci-btn{height:32px;padding:0 12px;border:1px solid var(--ci-line-strong);border-radius:9px;background:var(--ci-tile);color:var(--ci-text);font-size:11.5px}
+.ci-root.mem-root .mem-toolbar .ci-btn:hover{background:var(--ci-blue-bg);border-color:var(--ci-blue-line)}
+.mem-focus{font-size:10.5px;line-height:22px;padding:0 4px 0 9px;border-radius:999px;border:1px solid var(--ci-blue-line);background:var(--ci-blue-bg);color:var(--ci-blue);max-width:220px}
+.ci-root.mem-root .mem-limit{margin:0 0 10px;padding:6px 10px;border:1px dashed var(--ci-line-strong);border-radius:10px;font-size:10.5px;line-height:1.55;color:var(--ci-dim)}
+.ci-root.mem-root .mem-graph-wrap{border:1px solid var(--ci-line);border-radius:16px;background:radial-gradient(circle at 50% 45%,rgba(110,168,255,.10),transparent 58%),radial-gradient(circle at 80% 20%,rgba(181,160,255,.06),transparent 50%),var(--ci-card);box-shadow:0 8px 24px rgba(0,0,0,.12);overflow:hidden}
+.ci-root.mem-root .mem-graph{height:clamp(260px,42vh,560px)}
+.ci-root.mem-root .mem-graph-tools{top:12px;right:12px;gap:6px}
+.ci-root.mem-root .mem-graph-tools .ci-btn{min-width:32px;height:30px;padding:0 9px;border:1px solid var(--ci-line-strong);border-radius:9px;background:var(--ci-tile);color:var(--ci-text);font-size:11.5px;line-height:28px;backdrop-filter:blur(6px)}
+.ci-root.mem-root .mem-graph-tools .ci-btn:hover{border-color:var(--ci-blue-line);background:var(--ci-blue-bg)}
+.ci-root.mem-root .mem-graph-wrap .mem-legend{border-top:1px solid var(--ci-line);background:var(--ci-tile);padding:8px 11px;gap:5px 12px;font-size:10px;line-height:1.6}
+.ci-root.mem-root .mem-edge{opacity:.10}
+.ci-root.mem-root .mem-edge.on{opacity:1}
+.ci-root.mem-root .mem-node:hover{filter:brightness(1.15)}
+.ci-root.mem-root .mem-rail .ci-sec,.ci-root.mem-root .ci-rail .ci-sec{margin:0;padding:14px 15px;border:1px solid var(--ci-line);border-radius:14px;background:var(--ci-card);box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+.ci-root.mem-root .ci-rail .ci-sech{display:block;margin:0 0 8px;font-size:11px;font-weight:680;letter-spacing:.01em;text-transform:none;color:var(--ci-text)}
+.ci-root.mem-root .ci-rail .ci-sub{font-size:10.5px;line-height:1.65;color:var(--ci-dim)}
+.ci-root.mem-root .mem-card{border:1px solid var(--ci-line);border-radius:12px;padding:11px 13px;background:linear-gradient(180deg,rgba(255,255,255,.015),transparent 52px),var(--ci-card);transition:border-color .15s ease,background .15s ease}
+.ci-root.mem-root .mem-card:hover{border-color:var(--ci-blue-line);background:var(--ci-card)}
+.ci-root.mem-root .mem-card.sel{border-color:var(--ci-blue-line);box-shadow:0 0 0 1px var(--ci-blue-line) inset}
+.ci-root.mem-root .mem-key{font-family:var(--ci-mono);font-size:10.5px;padding:1px 7px;border-radius:6px;border:1px solid var(--ci-line);background:var(--ci-tile);color:var(--ci-mut)}
+.ci-root.mem-root .mem-type{font-size:10px;padding:1px 7px;border-radius:999px;border:1px solid var(--ci-line);color:var(--ci-mut);background:var(--ci-tile)}
+.ci-root.mem-root .mem-type.turn{border-color:var(--ci-teal-line);background:var(--ci-teal-bg);color:var(--ci-teal)}
+.ci-root.mem-root .mem-type.relation{border-color:var(--ci-amber-line);background:var(--ci-amber-bg);color:var(--ci-amber)}
+.ci-root.mem-root .mem-prov{font-size:10px;padding:1px 7px;border-radius:999px;border:1px solid var(--ci-line);color:var(--ci-dim);background:transparent}
+.ci-root.mem-root .mem-prov.private{border-color:var(--ci-green-line);background:var(--ci-green-bg);color:var(--ci-green)}
+.ci-root.mem-root .mem-summary{margin-top:6px;font-size:12px;line-height:1.65;color:var(--ci-text)}
+.ci-root.mem-root .mem-meta{margin-top:5px;font-size:10px;line-height:1.55;color:var(--ci-dim)}
+.ci-root.mem-root .mem-settings{max-width:none;margin:0}
+.ci-root.mem-root .mem-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.ci-root.mem-root .mem-settings-grid>div{display:contents}
+.ci-root.mem-root .mem-settings .ci-sec{margin:0;padding:16px 18px;border:1px solid var(--ci-line);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.018),rgba(255,255,255,0) 64px),var(--ci-card);box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+.ci-root.mem-root .mem-settings-grid .ci-sec:nth-child(1),.ci-root.mem-root .mem-settings-grid .ci-sec:nth-child(2){grid-column:1/-1}
+.ci-root.mem-root .mem-settings .ci-sech{display:block;margin:0 0 10px;font-size:13px;font-weight:680;letter-spacing:0;text-transform:none;color:var(--ci-text)}
+.ci-root.mem-root .mem-settings .ci-sub{font-size:11px;line-height:1.65;color:var(--ci-mut)}
+.ci-root.mem-root .mem-settings .ci-btn{height:30px;padding:0 12px;border:1px solid var(--ci-line-strong);border-radius:8px;background:var(--ci-tile);color:var(--ci-text);font-size:11.5px}
+.ci-root.mem-root .mem-settings .ci-btn:hover:not(:disabled){border-color:var(--ci-blue-line);background:var(--ci-blue-bg)}
+.ci-root.mem-root .mem-settings .ci-btn:disabled{opacity:.45;cursor:default}
+.mem-overview+.mem-toolbar{/* no-op: keeps cascade explicit */}
+.ci-root.mem-root .mem-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
+.ci-root.mem-root .mem-kpi{border:1px solid var(--ci-line);border-radius:12px;padding:11px 13px;background:var(--ci-tile)}
+.ci-root.mem-root .mem-kpi b{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ci-root.mem-root .mem-kpi span{display:block;font-size:10.5px;letter-spacing:0;text-transform:none;color:var(--ci-dim);margin-top:3px}
+.ci-root.mem-root .mem-flag{padding:11px 0;border-bottom:1px solid var(--ci-line)}
+.ci-root.mem-root .mem-flag .ci-title{font-size:13px!important;font-weight:650;color:var(--ci-text)}
+.ci-root.mem-root .mem-flag .ci-sub{font-size:11px;line-height:1.6;color:var(--ci-mut);margin-top:2px}
+.ci-root.mem-root .mem-flag-state{font-size:11px;color:var(--ci-mut);min-width:26px;text-align:right}
+.ci-root.mem-root .mem-on .mem-flag-state{color:var(--ci-green)}
+.ci-root.mem-root .mem-settings .ci-sel{height:32px;line-height:30px;min-width:150px;max-width:240px;padding:0 8px;border:1px solid var(--ci-line);border-radius:9px;background:var(--ci-tile);color:var(--ci-text);font-family:inherit;font-size:11.5px}
+.ci-root.mem-root .mem-bars{gap:8px}
+.ci-root.mem-root .mem-bar{grid-template-columns:88px minmax(40px,1fr) 52px;gap:9px;font-size:11px}
+.ci-root.mem-root .mem-bar .k{font-family:inherit;color:var(--ci-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci-root.mem-root .mem-track{height:6px;background:var(--ci-tile);border-radius:99px;overflow:hidden}
+.ci-root.mem-root .mem-fill{background:linear-gradient(90deg,var(--ci-blue),var(--ci-violet));opacity:.8}
+.ci-root.mem-root .mem-vec{display:flex;flex-wrap:wrap;gap:5px 14px;font-size:11px;color:var(--ci-mut)}
+.ci-root.mem-root .mem-diag{gap:8px}
+.ci-root.mem-root .mem-settings .mem-kpi b{font-size:18px}
+.ci-root.mem-root .mem-settings .mem-kpi{padding:9px 11px}
+.ci-root.mem-root .mem-trace{border:1px solid var(--ci-line);background:var(--ci-card);border-radius:10px;padding:7px 9px}
+.ci-root.mem-root .mem-trace:hover{background:var(--ci-blue-bg)}
+.ci-root.mem-root .mem-trace.on{border-color:var(--ci-blue-line);background:var(--ci-blue-bg)}
+@media (max-width:1100px){
+ .ci-root.mem-root .ci-cols{grid-template-columns:minmax(0,1fr)}
+ .ci-root.mem-root .ci-main,.ci-root.mem-root .ci-rail{max-height:none;overflow:visible;padding-right:2px}
+ .mem-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:860px){
+ .ci-root.mem-root{padding:14px 14px 24px}
+ .mem-hero{flex-direction:column;align-items:flex-start;padding:18px;gap:14px}
+ .mem-hero-actions{width:100%;justify-content:space-between}
+ .ci-root.mem-root .mem-settings-grid{grid-template-columns:minmax(0,1fr)}
+ .ci-root.mem-root .mem-settings-grid .ci-sec{grid-column:auto}
+ .ci-root.mem-root .mem-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+ .mem-overview{grid-template-columns:minmax(0,1fr)}
+ .ci-root.mem-root .mem-tab{padding:6px 12px}
+}
+@media (prefers-reduced-motion:reduce){.ci-root.mem-root .mem-tab,.ci-root.mem-root .mem-card,.ci-root.mem-root .mem-refresh{transition:none!important}}
 `;
 		css += INJ_CSS;
 
@@ -1618,7 +1763,7 @@ window.__ModuleLoader__.load({
 				else { statusTone = "off"; statusText = "已暂停"; statusTip = "总开关已关闭；不会开始新的折叠，已有记录不受影响。"; }
 				var masterTitle = on
 					? "点击关闭总开关。关闭只会停止之后的新折叠，已生成的内容不会被还原。"
-					: "点击打开总开关。打开后，名单内会话会在每轮结束后自动折叠；默认只做规则整理，不调用模型。";
+					: "点击打开总开关。打开后，名单内会话会在每轮结束后自动折叠；常规折叠不调用模型，旧轮工具组整理仅在超预算时按需调用。";
 				return e("header", { className: "inj-hero" + (on ? " is-on" : " is-off") },
 					e("div", { className: "inj-hero-main" },
 						e("div", { className: "inj-logo", "aria-hidden": "true" },
@@ -1629,8 +1774,8 @@ window.__ModuleLoader__.load({
 							e("div", { className: "inj-eyebrow" }, "CONTEXTINJECTOR"),
 							e("h1", null, "上下文注入"),
 							e("p", { className: "inj-hero-sub" }, on
-								? "把旧对话自动整理成更紧凑的转录，减少重复发送。名单内会话跨轮后生效；整理失败时原样保留。"
-								: "自动折叠已暂停。打开总开关后，名单内会话会在每轮结束时把旧转录整理得更紧凑；已有内容不会被删除。"))),
+								? "把较旧的对话整理成可回取的紧凑转录，减少重复发送；完整原文仍可展开核对。名单内会话在每轮结束后自动生效，整理失败时保持原样。"
+								: "自动折叠已暂停。打开总开关后，名单内会话会在每轮结束时整理较旧的转录；已有内容不会被删除。"))),
 					e("div", { className: "inj-hero-actions" },
 						e("span", { className: "inj-status-pill is-" + statusTone, title: statusTip }, e("span", { className: "inj-status-dot", "aria-hidden": "true" }), statusText),
 						e("button", { type: "button", role: "switch", "aria-checked": !!on, "aria-label": "自动折叠总开关", disabled: busy || !data, title: masterTitle, className: "inj-master" + (on ? " is-on" : ""), onClick: function () { if (!busy && data) save({ enabled: !on, sessions: Object.keys(sel).filter(function (k) { return sel[k]; }) }); } },
@@ -1725,7 +1870,7 @@ window.__ModuleLoader__.load({
 					e("summary", { title: "展开查看术语对照与排查信息" }, "技术细节与术语"),
 					e("div", { className: "inj-tech-body" },
 						tgTechLines.map(function (t, i) { return e("div", { key: i }, t); }),
-						e("div", null, "Tgroup Phase 1：结果记录写作 [Tgroup]（模型生成的工具组摘要），单条结构化工具记录写作 [T]。原始工具记录（raw）保持只读、不修改；skeleton / feed 是发送与校验用的骨架和输入。"),
+						e("div", null, "旧轮工具组整理：结果记录写作 [Tgroup]（模型生成的工具组摘要），单条结构化工具记录写作 [T]。原始工具记录（raw）保持只读、不修改；skeleton / feed 是发送与校验用的骨架和输入。"),
 						e("div", null, "仅当骨架与输入哈希一致、摘要通过长度与字符校验、净节省大于等于 " + injNum(cfgSave) + " B 时才会替换；否则整轮回退 baseline（保持折叠前的原样）。"),
 						e("div", null, "当前自动整理名单覆盖 " + (Array.isArray(tgCfg.allowSessions) ? tgCfg.allowSessions.length : 0) + " 个会话；开启或修改参与折叠的会话时，该名单会自动同步。")));
 				var tfFeature = e("div", { className: "inj-feature" + (tfOn ? " is-on" : "") },
@@ -1740,7 +1885,7 @@ window.__ModuleLoader__.load({
 							e("span", { className: "inj-soft-tag", title: "由固定规则完成，不需要调用模型，因此不会产生模型费用。" }, "不调用模型")),
 						e("p", { className: "inj-feature-desc" }, "把较长的工具输出改写成紧凑的结构化短行，并保留关键值；点开仍可查看全文。"),
 						e("div", { className: "inj-feature-state" }, tfOn ? "已开启 · 新的工具结果会使用结构化记录" : "已关闭 · 使用简单工具记录")),
-					e("button", { type: "button", role: "switch", "aria-checked": !!tfOn, "aria-label": "工具结果结构化整理（实验）", title: tfOn ? "点击关闭工具结果整理" : "点击开启工具结果整理；只影响之后新生成的工具记录", disabled: busy, className: "inj-switch" + (tfOn ? " is-on" : ""), onClick: function () { if (!busy) setToolfold(!tfOn); } },
+					e("button", { type: "button", role: "switch", "aria-checked": !!tfOn, "aria-label": "工具结果结构化整理", title: tfOn ? "点击关闭工具结果整理" : "点击开启工具结果整理；只影响之后新生成的工具记录", disabled: busy, className: "inj-switch" + (tfOn ? " is-on" : ""), onClick: function () { if (!busy) setToolfold(!tfOn); } },
 						e("span", { className: "inj-switch-thumb", "aria-hidden": "true" })));
 				var tgFeature = e("div", { className: "inj-feature" + (tgOn ? " is-on" : "") },
 					e("div", { className: "inj-feature-ico is-violet", "aria-hidden": "true", title: "旧轮工具组整理（Tgroup）" },
@@ -1750,11 +1895,11 @@ window.__ModuleLoader__.load({
 							e("path", { d: "M7.4 9.5h4.2M7.4 11.4h2.6", stroke: "var(--ci-card)", strokeWidth: 1.2, strokeLinecap: "round" }))),
 					e("div", { className: "inj-feature-main" },
 						e("div", { className: "inj-feature-head" },
-							e("span", { className: "inj-feature-name", title: "Tgroup Phase 1：把较早一轮里的多条工具记录合并成一条模型摘要。旧轮 = 已结束且不在最近保护轮次里的对话轮次；工具组 = 同一轮里的工具调用与输出。" }, "旧轮工具组整理"),
-							e("span", { className: "inj-soft-tag", title: "实验功能：默认关闭；开启后也只会在常规折叠仍超出预算时尝试。" }, "实验")),
+							e("span", { className: "inj-feature-name", title: "把较早一轮里的多条工具记录合并成一条模型摘要。旧轮 = 已结束且不在最近保护轮次里的对话轮次；工具组 = 同一轮里的工具调用与输出。" }, "旧轮工具组整理"),
+							e("span", { className: "inj-soft-tag", title: "常规折叠仍在预算内时不会触发；启用后只影响之后的新折叠。" }, "超预算才触发")),
 						e("p", { className: "inj-feature-desc" }, "常规折叠后仍超出预算时，把较早一轮的工具记录合并成一条模型摘要。每轮折叠最多尝试一次；校验不通过或节省不足就整轮保持原样。"),
 						e("div", { className: "inj-feature-state" }, tgOn ? "已开启 · 每轮折叠最多一次模型调用" : "已关闭 · 不会调用模型")),
-					e("button", { type: "button", role: "switch", "aria-checked": !!tgOn, "aria-label": "旧轮工具组整理 Tgroup（实验）", title: tgOn ? "点击关闭旧轮工具组整理" : "点击开启旧轮工具组整理；只影响之后的新折叠", disabled: busy, className: "inj-switch" + (tgOn ? " is-on" : ""), onClick: function () { if (!busy) setTgroup(!tgOn); } },
+					e("button", { type: "button", role: "switch", "aria-checked": !!tgOn, "aria-label": "旧轮工具组整理", title: tgOn ? "点击关闭旧轮工具组整理" : "点击开启旧轮工具组整理；只影响之后的新折叠", disabled: busy, className: "inj-switch" + (tgOn ? " is-on" : ""), onClick: function () { if (!busy) setTgroup(!tgOn); } },
 						e("span", { className: "inj-switch-thumb", "aria-hidden": "true" })));
 				var helpList = e("ul", { className: "inj-help-list" },
 					e("li", null, "“旧轮”指已经结束、且不在最近保护轮数里的对话轮次；“工具组”指同一轮里的工具调用和输出。"),
@@ -1770,8 +1915,8 @@ window.__ModuleLoader__.load({
 					e("div", { className: "inj-card-hd" },
 						e("div", null,
 							e("div", { className: "inj-eyebrow" }, "ENHANCEMENTS"),
-							e("div", { className: "inj-card-title", title: "这些是实验性的整理选项，默认关闭；只影响之后的新折叠，不重写已经保存的记录。" }, "折叠增强")),
-						e("span", { className: "inj-soft-tag", title: "实验功能：默认关闭，行为可能继续调整；启用后也不会改动已经存在的记录。" }, "实验")),
+							e("div", { className: "inj-card-title", title: "可选的两层整理方式；只影响之后的新折叠，不重写已经保存的记录。" }, "折叠增强")),
+						e("span", { className: "inj-soft-tag", title: "可选增强；更改只影响之后的新折叠，不会改动已经存在的记录。" }, "可选增强")),
 					e("p", { className: "inj-card-desc" }, "开关保存后立即生效，不需要重启；只影响参与折叠的会话之后产生的新记录。"),
 					tfFeature,
 					e("div", { className: "inj-feature-divider" }),
@@ -1894,16 +2039,16 @@ window.__ModuleLoader__.load({
 									e("span", { className: "inj-kpi-lab" }, "对话轮次"),
 									e("b", { className: "inj-kpi-val" }, lf.round != null ? String(lf.round) : "—"),
 									e("span", { className: "inj-kpi-sub" }, lf.step != null ? "步骤 " + lf.step : "步骤 —")),
-								e("div", { className: "inj-kpi", title: "本次整理前后的估算体积：左侧是纳入整理的原始内容，右侧是写回的精简转录；百分比是折叠后占比。" },
-									e("span", { className: "inj-kpi-lab" }, "本次改写"),
+								e("div", { className: "inj-kpi", title: "这一折纳入整理的原始内容 → 写回的精简转录；百分比是转录相对输入的大小。" },
+									e("span", { className: "inj-kpi-lab" }, "本折输入"),
 									e("b", { className: "inj-kpi-val" }, (Number.isFinite(lfIn) ? injNum(lfIn) : "—"), e("i", null, " B")),
-									e("span", { className: "inj-kpi-sub" }, "→ " + (Number.isFinite(lfOut) ? injNum(lfOut) : "—") + " B" + (Number.isFinite(lfRatio) ? " · " + Math.round(lfRatio * 100) + "%" : ""))),
-								e("div", { className: "inj-kpi", title: "从第一轮累计至今：转录体积相对原始输入的占比。数值越小，累计省下的重复内容越多。" },
-									e("span", { className: "inj-kpi-lab" }, "累计占比"),
+									e("span", { className: "inj-kpi-sub" }, "→ 转录 " + (Number.isFinite(lfOut) ? injNum(lfOut) : "—") + " B" + (Number.isFinite(lfRatio) ? " · 占 " + Math.round(lfRatio * 100) + "%" : ""))),
+								e("div", { className: "inj-kpi", title: "从第一轮累计至今：转录体积相对原始输入的占比。数值越小，累计保留的冗余越少。" },
+									e("span", { className: "inj-kpi-lab" }, "累计转录占比"),
 									e("b", { className: "inj-kpi-val" }, Number.isFinite(lfCum) ? Math.round(lfCum * 100) + "%" : "—"),
 									e("span", { className: "inj-kpi-sub" }, "累计转录 ÷ 原始输入")),
 								e("div", { className: "inj-kpi", title: "最近一次折叠相对整理前减少的转录体积；包含规则折叠与旧轮摘要带来的节省。" },
-									e("span", { className: "inj-kpi-lab" }, "预算节省"),
+									e("span", { className: "inj-kpi-lab" }, "本折净省"),
 									e("b", { className: "inj-kpi-val" }, Number.isFinite(lfSaved) ? injNum(lfSaved) : "—", e("i", null, Number.isFinite(lfSaved) ? " B" : "")),
 									e("span", { className: "inj-kpi-sub" }, "相对折叠前"))),
 							e("div", { key: "meta", className: "inj-fold-meta" },
@@ -2806,6 +2951,8 @@ window.__ModuleLoader__.load({
 			// 指标（/api/memory/metrics）与巡检操作提示：只在设置页按需拉取，不参与 5s 轮询。
 			var _mtr = useState(null), metrics = _mtr[0], setMetrics = _mtr[1];
 			var _jmsg = useState(null), janitorMsg = _jmsg[0], setJanitorMsg = _jmsg[1];
+			// 全部 DSH 已注册模型（扁平列表）；长期事实整理/巡检/备用模型都从这里选，不在代码里写死模型名。
+			var _am = useState([]), allModels = _am[0], setAllModels = _am[1];
 			var traceSig = sid + "|" + traceTrigger;
 			var tracesRef = useRef(traces);
 			tracesRef.current = traces;
@@ -2826,6 +2973,38 @@ window.__ModuleLoader__.load({
 					setMemMdlErr(null);
 					setMemModels((j && j.models) || []);
 				}).catch(function (x) { setMemMdlErr("模型目录不可用：" + String((x && x.message) || x)); });
+			}
+			useEffect(function () {
+				if (tab !== "settings") return;
+				fetch("/api/context-inject/models?all=1", { headers: { "Content-Type": "application/json" } })
+					.then(function (r) { return r.json(); })
+					.then(function (j) {
+						if (j && j.ok === false) { setMemMdlErr((j && j.error) || "模型目录请求失败"); return; }
+						setMemMdlErr(null);
+						setAllModels((j && j.models) || []);
+					})
+					.catch(function (x) { setMemMdlErr("模型目录不可用：" + String((x && x.message) || x)); });
+			}, [tab]);
+			function routeValue(r) { return r && r.provider && r.model ? r.provider + "::" + r.model : ""; }
+			function parseRouteValue(v) {
+				var s = String(v || ""), i = s.indexOf("::");
+				if (i < 1 || i + 2 >= s.length) return null;
+				return { provider: s.slice(0, i), model: s.slice(i + 2) };
+			}
+			function specToRouteValue(spec) {
+				var s = String(spec || ""), i = s.indexOf("/");
+				if (i < 1 || i + 1 >= s.length) return "";
+				return s.slice(0, i) + "::" + s.slice(i + 1);
+			}
+			function routeOptions(currentVal, currentLabel) {
+				var out = [], found = false;
+				(allModels || []).forEach(function (m) {
+					var v = m.provider + "::" + m.id;
+					if (v === currentVal) found = true;
+					out.push(e("option", { key: v, value: v }, (m.providerName || m.provider) + " / " + (m.name || m.id)));
+				});
+				if (currentVal && !found) out.unshift(e("option", { key: "__current", value: currentVal }, (currentLabel || currentVal) + "（当前配置，未在 DSH 模型列表）"));
+				return out;
 			}
 			useEffect(function () {
 				fetch("/api/context-inject/models", { headers: { "Content-Type": "application/json" } })
@@ -2857,6 +3036,17 @@ window.__ModuleLoader__.load({
 				memPicked.current = true;
 				setMemM(m);
 				if (m) saveMemRoute(memP, m);
+			}
+			function savePairOverride(providerKey, modelKey, ev) {
+				var r = parseRouteValue(ev && ev.target && ev.target.value);
+				var patch = {};
+				patch[providerKey] = r ? r.provider : null;
+				patch[modelKey] = r ? r.model : null;
+				applyConfig(patch);
+			}
+			function saveFallbackRoute(ev) {
+				var r = parseRouteValue(ev && ev.target && ev.target.value);
+				applyConfig({ auxFallbackRoutes: r ? [r.provider + "/" + r.model] : [] });
 			}
 			function memoryQuery(useRange, opts) {
 				var o = opts || {};
@@ -3154,7 +3344,7 @@ window.__ModuleLoader__.load({
 			var coNextAt = conext && Number(conext.nextAt) ? Number(conext.nextAt) : null;
 			var coReasonText = {
 				"no-route": "没有可用的模型路由（请在「编译模型」里指定）",
-				"disabled": "记忆层或轻 LLM 编译未开启",
+				"disabled": "记忆层或轮对编译未开启",
 				"no-workspace": "找不到该会话的工作区",
 				"llm-failed": "模型调用失败",
 				"parse-failed": "模型输出未通过校验",
@@ -3191,9 +3381,13 @@ window.__ModuleLoader__.load({
 			}
 			var jStage = jinf ? ({ collect: "收集候选", llm: "模型检查", apply: "写入结果" }[jinf.stage] || "巡检中") : "";
 			var jSec = jinf && (jinf.startedAt || jinf.at) ? Math.max(0, Math.round((Date.now() - Number(jinf.startedAt || jinf.at)) / 1000)) : null;
+			var manualRouteKey = routeValue(coManual);
+			var janitorRouteKey = routeValue(jn.route);
+			var fallbackSpecs = Array.isArray(data.auxFallbackRoutes) ? data.auxFallbackRoutes : [];
+			var fallbackKey = fallbackSpecs.length ? specToRouteValue(fallbackSpecs[0]) : "";
 			var jReasonText = {
 				"no-candidates": "没有超过 24 小时未验证的文件事实",
-				"disabled": "记忆层、轻 LLM 编译或文件巡检未开启",
+				"disabled": "记忆层、轮对编译或文件巡检未开启",
 				"no-route": "没有可用的模型路由",
 				"no-workspace": "找不到该会话的工作区",
 				"busy": "已有巡检在运行",
@@ -3265,6 +3459,7 @@ window.__ModuleLoader__.load({
 					: (!f.enabled ? "已停止写入：不新增记录、不编译、不注入；memory_* 仍可读取既有记忆。重新开启即时恢复。" : null));
 			var maxKind = 1;
 			(data.kinds || []).forEach(function (k) { if (k.n > maxKind) maxKind = k.n; });
+			var kindLabelOf = { command: "命令", tool_unknown: "工具调用", user_turn: "用户发言", user_answer: "用户回答", insight: "长期事实", file_state: "文件状态", error: "错误", search: "检索", job: "后台任务", audit: "审计", task: "任务", turn_card: "轮卡", turn_link: "轮关系" };
 			function kpi(label, value, warn, title) {
 				return e("div", { className: "mem-kpi" + (warn ? " mem-warn" : ""), title: title || null },
 					e("b", null, value), e("span", null, label));
@@ -3415,12 +3610,31 @@ window.__ModuleLoader__.load({
 				return e("button", { key: id, className: "mem-tab" + (tab === id ? " on" : ""), role: "tab", "aria-selected": tab === id, onClick: function () { setTab(id); } }, label);
 			}
 			function overviewStrip() {
-				return e("div", { className: "mem-strip" },
-					e("span", null, "全库活跃记录 ", e("b", null, t.active || 0)),
-					e("span", null, "当前上下文记录 ", e("b", null, cur ? cur.records : 0), " 条"),
-					e("span", null, "当前有效洞察 ", e("b", null, cur ? cur.insights : 0)),
-					e("span", null, "本会话私有记录 ", e("b", null, curSess ? curSess.records : 0)),
-					e("span", null, "待处理错误 ", e("b", null, t.errors || 0)));
+				var gsOv = (data.graph && data.graph.stats) || (graphData && graphData.stats) || {};
+				function loadedTypeCount(kind) {
+					var n = 0;
+					(graph.nodes || []).forEach(function (x) { if (x && x.kind === "fact" && x.factType === kind) n += 1; });
+					return n;
+				}
+				var ovTurns = Number(gsOv.turnCards);
+				if (!isFinite(ovTurns)) ovTurns = loadedTypeCount("turn");
+				var ovLinks = Number(gsOv.turnLinks);
+				if (!isFinite(ovLinks)) ovLinks = loadedTypeCount("relation");
+				var ovInsights = Number(gsOv.insights);
+				if (!isFinite(ovInsights)) ovInsights = (graph.nodes || []).filter(function (x) { return x && x.kind === "fact" && x.factType !== "turn" && x.factType !== "relation"; }).length;
+				var ovCards = [
+					["轮卡", ovTurns, "每轮一张 · 意图、动作与结果", "turn"],
+					["轮关系", ovLinks, "相邻两轮 · 继续、纠正或取代", "relation"],
+					["长期事实", ovInsights, "跨会话保留的偏好、约束与结论", "insight"],
+					["错误记录", t.errors || 0, "当前标为活跃的错误记录", "error"]
+				];
+				return e("div", { className: "mem-overview", role: "group", "aria-label": "当前范围概览" },
+					ovCards.map(function (c) {
+						return e("div", { key: c[3], className: "mem-ov-card is-" + c[3] + (c[3] === "error" && c[1] > 0 ? " is-warn" : ""), title: c[2] },
+							e("span", { className: "mem-ov-lab" }, e("i", { className: "mem-ov-dot", "aria-hidden": "true" }), c[0]),
+							e("b", { className: "mem-ov-val" }, c[1]),
+							e("span", { className: "mem-ov-sub" }, c[2]));
+					}));
 			}
 			function memoryToolbar() {
 				return e("div", { className: "mem-toolbar" },
@@ -4008,39 +4222,49 @@ window.__ModuleLoader__.load({
 					e("div", { className: "ci-sec" },
 						e("div", { className: "ci-sech" }, "全库概览"),
 						e("div", { className: "mem-kpis" },
-							kpi("全部活跃", t.active || 0, false, "另有已解决 " + (t.resolved || 0) + " 条"),
-							kpi("全部有效洞察", t.insights || 0, false, "轻 LLM 提炼且仍 active 的持久事实"),
+							kpi("活跃记录", t.active || 0, false, "包含事件镜像、轮卡与长期事实；另有已解决 " + (t.resolved || 0) + " 条"),
+							kpi("长期事实", (data.kinds || []).reduce(function (n, k) { return n + (k.kind === "insight" ? Number(k.n) || 0 : 0); }, 0) || t.insights || 0, false, "仍为 active 的长期事实（insight）"),
 							kpi("工作区", t.workspaces || 0, false, "按 cwd 共享的 ws:* 作用域数"),
 							kpi("待处理错误", t.errors || 0, (t.errors || 0) > 0, "status=active 的 error 记录"))),
 					e("div", { className: "ci-sec" },
 						e("div", { className: "ci-sech" }, "开关"),
-						flagRow("memoryEnabled", "记忆层", "订阅事件流，写入 SQLite，注册 memory_* 工具", f.enabled),
-						flagRow("memoryLlmEnabled", "轻 LLM 编译", "每轮结束把新事件编译为 insight（模型见下方「编译模型」）", f.llmEnabled),
-						flagRow("memoryInjectCatalog", "目录注入", "会话首次 pre-step 注入一次记忆目录（每步重读开关）", f.injectCatalog),
-						flagRow("memoryHandoff", "会话交接", "每轮结束写交接卡；同工作区新会话首次注入最近一张", f.handoff),
-						flagRow("memoryConsolidateAuto", "自动整理", "空闲 " + coIdleMin + " 分钟后自动整理；无新事件不跑（手动不受影响）", f.consolidateAuto),
+						flagRow("memoryEnabled", "记忆层", "记录轮卡、关系与长期事实，并向模型提供 memory_* 工具", f.enabled),
+						flagRow("memoryLlmEnabled", "轮对编译", "每轮结束后用模型整理这一轮与前一轮的轮卡、关系（模型见下方「编译模型」）", f.llmEnabled),
+						flagRow("memoryInjectCatalog", "目录注入", "新会话开始时先给模型一份已有记忆的索引，需要细节时再检索", f.injectCatalog),
+						flagRow("memoryHandoff", "会话交接", "每轮结束写一张交接卡；同工作区的新会话首次可接着上次继续", f.handoff),
+						flagRow("memoryConsolidateAuto", "长期事实自动整理", "空闲 " + coIdleMin + " 分钟后合并重复、标记失效；不影响轮卡与轮关系", f.consolidateAuto),
 						e("div", { className: "ci-sub", style: { marginTop: 6 } }, "已武装进程内，未被环境变量锁定的开关即时生效；启动时未加载记忆层则需重启。环境变量（DSH_MEMORY / DSH_MEMORY_LLM / DSH_MEMORY_INJECT / DSH_MEMORY_HANDOFF / DSH_MEMORY_CONSOLIDATE）优先级高于此面板。")),
 					e("div", { className: "ci-sec" },
-						e("div", { className: "ci-sech" }, "整理"),
-						e("div", { className: "ci-sub", style: { marginBottom: 6 } }, "核对目录重置、失效旧状态与合并重复事实。约束（端口/规则/偏好）受保护，不会因整理被删。"),
+						e("div", { className: "ci-sech" }, "长期事实整理"),
+						e("div", { className: "ci-sub", style: { marginBottom: 6 } }, "面向旧版长期事实：核对目录重置、失效旧状态与合并重复内容。轮卡与轮关系不会被整理或删除；约束（端口/规则/偏好）受保护。"),
 						e("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } },
 							e("button", {
 								className: "ci-btn", disabled: busy || !!coi || !sid || !coReady,
-								title: !coReady ? "需先开启「记忆层」与「轻 LLM 编译」"
+								title: !coReady ? "需先开启「记忆层」与「轮对编译」"
 									: (!sid ? "打开具体会话后可手动整理" : (coi ? ("整理中：" + coStage) : "立即执行一次整理")),
 								onClick: consolidateNow,
 							}, coi ? ("整理中 " + (coSec != null ? coSec + "s" : "") + " · " + coStage) : "立即整理"),
 							e("span", { className: "ci-sub" }, coCountdown)),
-						coReady ? null : e("div", { className: "ci-sub", style: { marginTop: 6 } }, "需先开启「记忆层」与「轻 LLM 编译」"),
-						e("div", { className: "ci-sub", style: { marginTop: 6 } }, coManText),
+						coReady ? null : e("div", { className: "ci-sub", style: { marginTop: 6 } }, "需先开启「记忆层」与「轮对编译」"),
+						e("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 } },
+							e("span", { className: "ci-sub" }, "手动整理模型"),
+							e("select", {
+								className: "ci-sel", value: manualRouteKey, disabled: busy,
+								title: "长期事实手动整理（立即整理）使用的模型；选项来自 DSH 已注册模型",
+								onChange: function (ev) { savePairOverride("memoryConsolidateManualProvider", "memoryConsolidateManualModel", ev); },
+							},
+								e("option", { value: "" }, "跟随最近编译模型"),
+								routeOptions(manualRouteKey, coManText)),
+							e("span", { className: "ci-sub" }, "仅「立即整理」使用，自动整理不用")),
+						e("div", { className: "ci-sub", style: { marginTop: 6 } }, "可选模型来自 DSH 当前注册的 provider / model；留空时沿用最近一次成功编译的模型。"),
 						coLastText ? e("div", { className: "ci-sub", style: { marginTop: 6 } }, coLastText) : null),
 					e("div", { className: "ci-sec" },
 						e("div", { className: "ci-sech" }, "编译模型"),
-						e("div", { className: "ci-sub", style: { marginBottom: 6 } }, "轻 LLM 编译使用的模型；留空 = 跟随会话当前模型。可选本地轻模型（如 qwen3:4b）。"),
+						e("div", { className: "ci-sub", style: { marginBottom: 6 } }, "轮对编译使用的模型；留空 = 跟随当前会话模型。"),
 						(memMdlErr ? e("div", { className: "ci-err" }, "⚠ " + memMdlErr) : null),
 						e("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } },
 							e("select", { className: "ci-sel", value: memP, disabled: busy, onChange: onMemProviderChange,
-								title: "记忆编译用 provider；「跟随会话模型」= 清除覆盖" },
+								title: "轮对编译用 provider；「跟随会话模型」= 清除覆盖" },
 								e("option", { value: "" }, "跟随会话模型"),
 								memProviders.map(function (p) { return e("option", { key: p.id, value: p.id }, (p.name || p.id)); })),
 							e("select", { className: "ci-sel", value: memM, disabled: busy || !memP, onChange: onMemModelChange,
@@ -4050,12 +4274,21 @@ window.__ModuleLoader__.load({
 						e("div", { className: "ci-sub", style: { marginTop: 6 } },
 							(data.llmRoute && data.llmRoute.provider)
 								? "当前覆盖：" + data.llmRoute.provider + " / " + (data.llmRoute.model || "—")
-								: "当前：跟随会话模型（每轮重新读取 control.json）")),
+								: "当前：跟随会话模型（每轮重新读取 control.json）"),
+						e("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 } },
+							e("span", { className: "ci-sub" }, "备用模型"),
+							e("select", {
+								className: "ci-sel", value: fallbackKey, disabled: busy,
+								title: "主模型暂不可用时换用的模型；选项来自 DSH 已注册模型；不设置则不换路",
+								onChange: saveFallbackRoute,
+							},
+								e("option", { value: "" }, "不换路（仅重试主模型）"),
+								routeOptions(fallbackKey, fallbackKey.replace("::", " / "))),
+							e("span", { className: "ci-sub" }, "仅在主模型不可用时换路"))),
 					e("div", { className: "ci-sec" },
-						e("div", { className: "ci-sech" }, "文件巡检"),
+						e("div", { className: "ci-sech" }, "文件巡检（高级）"),
 						e("div", { className: "ci-sub", style: { marginBottom: 6 } },
-							"每 " + jIntervalMin + " 分钟选出超过 24 小时未验证的文件事实（每次最多 10 条；事实段超过 400 tokens 时只检最旧的 5 条），由轻模型检查后刷新或标记失效；"
-							+ "宿主在写入前重新 stat 复核。与每会话首步的确定性巡检互补。"),
+							"仅针对旧版文件状态事实：每 " + jIntervalMin + " 分钟选出超过 24 小时未验证的条目（每次最多 10 条），由轻量模型检查后刷新或标记失效；写入前会重新核对文件是否存在。与每会话首步的固定规则巡检互补。"),
 						flagRow("memoryJanitorEnabled", "文件巡检管家", "LLM 驱动的定期巡检；默认关", jn.enabled),
 						e("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 } },
 							e("span", { className: "ci-sub" }, "间隔"),
@@ -4073,13 +4306,19 @@ window.__ModuleLoader__.load({
 								className: "ci-btn",
 								disabled: busy || !sid || !jReady || !!jinf,
 								title: !sid ? "打开具体会话后可立即巡检"
-									: (!jReady ? "需先开启记忆层、轻 LLM 编译与文件巡检"
+									: (!jReady ? "需先开启记忆层、轮对编译与文件巡检"
 										: (jinf ? ("巡检进行中：" + jStage) : "立即执行一次巡检")),
 								onClick: janitorNow,
 							}, jinf ? ("巡检中 " + (jSec != null ? jSec + "s" : "") + " · " + jStage) : "立即巡检"),
-							e("span", { className: "ci-sub" },
-								jn.route ? ("模型：" + jn.route.provider + " / " + (jn.route.model || "—")) : "模型：跟随自动整理/编译路由")),
-						jReady ? null : e("div", { className: "ci-sub", style: { marginTop: 6 } }, "需先开启「记忆层」「轻 LLM 编译」与「文件巡检」。"),
+							e("span", { className: "ci-sub" }, "巡检模型"),
+							e("select", {
+								className: "ci-sel", value: janitorRouteKey, disabled: busy,
+								title: "文件巡检管家使用的模型；选项来自 DSH 已注册模型",
+								onChange: function (ev) { savePairOverride("memoryJanitorProvider", "memoryJanitorModel", ev); },
+							},
+								e("option", { value: "" }, "跟随整理/编译路由"),
+								routeOptions(janitorRouteKey, jn.route ? (jn.route.provider + " / " + (jn.route.model || "—")) : ""))),
+						jReady ? null : e("div", { className: "ci-sub", style: { marginTop: 6 } }, "需先开启「记忆层」「轮对编译」与「文件巡检」。"),
 						jLastText ? e("div", { className: "ci-sub", style: { marginTop: 6 } }, jLastText) : null,
 						janitorMsg ? e("div", { className: "ci-sub", style: { marginTop: 6 } }, janitorMsg) : null),
 					e("div", { className: "ci-sec" },
@@ -4095,7 +4334,7 @@ window.__ModuleLoader__.load({
 							e("span", null, "待处理 ", e("b", null, mv ? mv.pending : 0))),
 						mv && mv.lastError ? e("div", { className: "ci-err", style: { marginTop: 6 } }, "向量层最近错误：" + mv.lastError) : null,
 						e("div", { className: "mem-diag" },
-							kpi("编译成功率", mtr && mtr.compile ? rateOf(mtr.compile) : "—", false, "metrics.json：轻 LLM 编译成功 / 总数"),
+							kpi("编译成功率", mtr && mtr.compile ? rateOf(mtr.compile) : "—", false, "metrics.json：轮对编译成功 / 总数"),
 							kpi("检索成功率", mtr && mtr.retrieval ? rateOf(mtr.retrieval) : "—", false, "metrics.json：查询条件化召回有命中 / 总数"),
 							kpi("注入命中率", mtr && mtr.injection ? hitOf(mtr.injection) : "—", false, "metrics.json：自动注入实际产生内容的次数 / 总数")),
 						mtr && mtr.vector ? e("div", { className: "ci-sub" },
@@ -4107,7 +4346,7 @@ window.__ModuleLoader__.load({
 						e("div", { className: "ci-sech" }, "记录构成"),
 						(data.kinds && data.kinds.length) ? e("div", { className: "mem-bars" }, data.kinds.map(function (k) {
 							return e("div", { key: k.kind, className: "mem-bar" },
-								e("span", { className: "k", title: k.kind }, k.kind),
+								e("span", { className: "k", title: k.kind }, kindLabelOf[k.kind] || k.kind),
 								e("span", { className: "mem-track" }, e("span", { className: "mem-fill", style: { width: Math.max(2, Math.round(100 * k.n / maxKind)) + "%" } })),
 								e("span", { className: "n" }, k.n));
 						})) : e("div", { className: "mem-empty" }, "还没有记录。")),
@@ -4120,24 +4359,37 @@ window.__ModuleLoader__.load({
 						data.error ? e("div", { className: "ci-err" }, "读取异常：" + data.error) : null,
 						(db.exists && data.sqlite === false) ? e("div", { className: "ci-err" }, "Node 缺少 node:sqlite，面板无法读取") : null));
 			}
-			return e("div", { className: "ci-root" + (zen && tab === "graph" ? " mem-zen" : "") },
-				e("div", { className: "ci-hd" },
-					e("span", { className: "ci-badge " + (st === "on" ? "ci-on" : st === "pending" ? "mem-dot-pending" : "ci-off") }),
-					e("div", null,
-						e("div", { className: "mem-hd-t" },
-							e("div", { className: "ci-title" }, "外部记忆"),
-							e("span", { className: "mem-state " + st }, stText),
-							(lockN ? e("span", { className: "mem-evidence", title: "环境变量优先级高于面板：被锁定的开关不可点击" }, "env 锁定 " + lockN + " 项") : null)),
-						e("div", { className: "ci-sub" }, "SQLite · 工作区共享事实 · memory_catalog / search / get / ls（+ 受控写入）")),
-					e("button", { className: "ci-btn", style: { marginLeft: "auto" }, onClick: function () { pull(); } }, "刷新")),
+			return e("div", { className: "ci-root mem-root" + (zen && tab === "graph" ? " mem-zen" : "") },
+				e("header", { className: "mem-hero" },
+					e("div", { className: "mem-hero-main" },
+						e("div", { className: "mem-logo", "aria-hidden": "true" },
+							e("svg", { width: 26, height: 26, viewBox: "0 0 26 26", fill: "none" },
+								e("rect", { x: 1.5, y: 1.5, width: 23, height: 23, rx: 7.5, fill: "currentColor", opacity: .12 }),
+								e("circle", { cx: 7.5, cy: 13, r: 2.2, fill: "currentColor" }),
+								e("circle", { cx: 18.5, cy: 8, r: 2.2, fill: "currentColor", opacity: .72 }),
+								e("circle", { cx: 18.5, cy: 18, r: 2.2, fill: "currentColor", opacity: .46 }),
+								e("path", { d: "M9.4 12 16.5 8.8M9.4 14l7.1 3.2", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" }))),
+						e("div", { className: "mem-hero-text" },
+							e("div", { className: "mem-eyebrow" }, "RCS · MEMORY"),
+							e("div", { className: "mem-title-row" },
+								e("h1", null, "会话记忆"),
+								e("span", { className: "mem-state " + st, title: banner || (st === "on" ? "记忆层已在本进程运行" : "当前状态") },
+									e("i", { className: "mem-state-dot", "aria-hidden": "true" }), stText),
+								(lockN ? e("span", { className: "mem-evidence", title: "环境变量优先级高于面板：被锁定的开关不可点击" }, "env 锁定 " + lockN + " 项") : null)),
+							e("p", { className: "mem-hero-sub" }, "把每一轮沉淀为轮卡，并记录相邻两轮的关系；需要回看时，再回到原始证据核对。"))),
+					e("div", { className: "mem-hero-actions" },
+						e("span", { className: "mem-pill " + (f.llmEnabled ? "is-on" : "is-off"), title: "轮对编译：每轮结束后整理这一轮与前一轮的轮卡和关系" },
+							e("i", { className: "mem-pill-dot", "aria-hidden": "true" }), "轮对编译 " + (f.llmEnabled ? "已开启" : "已关闭")),
+						e("button", { type: "button", className: "mem-refresh", title: "立即重新读取记忆状态", onClick: function () { pull(); } }, "刷新"))),
 				banner ? e("div", { className: "mem-off" }, banner) : null,
-				err ? e("div", { className: "ci-err" }, "读取失败：" + String(err.message || err)) : null,
-				e("div", { className: "mem-tabs", role: "tablist" },
-					tabButton("graph", "图谱"), tabButton("list", "列表"), tabButton("traces", "轨迹"), tabButton("settings", "设置"),
-					e("span", { className: "mem-tabs-note" }, tab === "settings" ? "写入、巡检与诊断"
-						: (tab === "traces" ? "当前会话的检索轨迹（本机）" : "默认跟随当前选中的会话页"))),
+				err ? e("div", { className: "ci-err", role: "alert" }, "读取失败：" + String(err.message || err)) : null,
+				e("div", { className: "mem-nav" },
+					e("div", { className: "mem-tabs", role: "tablist" },
+						tabButton("graph", "图谱"), tabButton("list", "列表"), tabButton("traces", "轨迹"), tabButton("settings", "设置")),
+					e("span", { className: "mem-tabs-note" }, tab === "settings" ? "开关、模型与维护"
+						: (tab === "traces" ? "当前会话的检索轨迹（本机）" : "默认跟随当前选中的会话；展开可看其他工作区"))),
 				tab === "settings"
-					? e("div", { className: "mem-settings" }, settingsBody())
+					? e("div", { className: "mem-settings mem-settings-grid" }, settingsBody())
 					: tab === "traces"
 						? e("div", { className: "mem-settings" }, tracesBody())
 						: e("div", { className: "ci-cols" },
@@ -4146,6 +4398,7 @@ window.__ModuleLoader__.load({
 								memoryToolbar(),
 								tab === "graph" ? graphBody() : listBody()),
 							e("div", { className: "ci-rail" }, railBody())));
+
 		}
 
 		var inject = ["slots"];

@@ -66,12 +66,24 @@ const routes = []
 mod.default.apply({
   webServer: { register(h) { routes.push(h); return () => {} } },
   effect(fn) { fn() },
+  get(name) {
+    if (name !== 'llm') return undefined
+    return {
+      listProviders: () => [{ id: 'p1', name: 'Provider One' }, { id: 'p2' }, { id: 'empty', name: 'Empty' }],
+      listModels: (id) => {
+        if (id === 'p1') return Promise.resolve([{ id: 'model-a', name: 'Model A' }])
+        if (id === 'p2') return Promise.resolve(['model-b'])
+        return Promise.reject(new Error('provider offline'))
+      },
+    }
+  },
 })
 const statusRoute = routes.find((r) => r.path === '/api/memory/status')
 const evidenceRoute = routes.find((r) => r.path === '/api/memory/evidence')
 const graphRoute = routes.find((r) => r.path === '/api/memory/graph')
 const configRoute = routes.find((r) => r.path === '/api/memory/config')
 const janitorRoute = routes.find((r) => r.path === '/api/memory/janitor')
+const modelsRoute = routes.find((r) => r.path === '/api/context-inject/models')
 const call = (route, url) => new Promise((resolve) => {
   const req = Readable.from([])
   req.method = 'GET'; req.url = url; req.headers = { host: '127.0.0.1:8080' }
@@ -84,6 +96,16 @@ const call = (route, url) => new Promise((resolve) => {
 })
 const get = (url) => call(statusRoute, url)
 const getGraph = (url) => call(graphRoute, url)
+const getModels = (url) => new Promise((resolve) => {
+  const req = Readable.from([])
+  req.method = 'GET'; req.url = url; req.headers = { host: '127.0.0.1:8080' }
+  const res = {
+    code: 0,
+    writeHead(c) { this.code = c },
+    end(buf) { resolve({ code: this.code, body: JSON.parse(String(buf)) }) },
+  }
+  modelsRoute.handler(req, res)
+})
 
 let fails = 0
 const check = (name, cond, detail) => {
@@ -373,6 +395,36 @@ const post = (route, url, body, host = '127.0.0.1:8080') => new Promise((resolve
   await post(configRoute, '/api/memory/config', { memoryJanitorProvider: '', memoryJanitorModel: '' })
   const c2 = JSON.parse(readFileSync(join(state, 'control.json'), 'utf8'))
   check('⑬ 空值清除巡检路由', !('memoryJanitorProvider' in c2) && !('memoryJanitorModel' in c2), JSON.stringify(c2))
+  writeFileSync(join(state, 'control.json'), JSON.stringify(before), 'utf8')
+}
+{
+  const m = await getModels('/api/context-inject/models?all=1')
+  const got = (m.body.models || []).map((x) => x.provider + '/' + x.id).sort()
+  check('⑭ all=1 汇总 DSH 注册模型且单个 provider 失败不拖垮', m.code === 200 && m.body.ok === true
+    && JSON.stringify(got) === JSON.stringify(['p1/model-a', 'p2/model-b'])
+    && m.body.models.find((x) => x.id === 'model-a')?.providerName === 'Provider One',
+    JSON.stringify(m.body))
+}
+{
+  const before = JSON.parse(readFileSync(join(state, 'control.json'), 'utf8'))
+  const r = await post(configRoute, '/api/memory/config', {
+    memoryConsolidateManualProvider: 'p1', memoryConsolidateManualModel: 'model-a',
+    auxFallbackRoutes: ['p2/model-b', 'bad/no-slash-is-ok-actually', 'oops'],
+  })
+  const c = JSON.parse(readFileSync(join(state, 'control.json'), 'utf8'))
+  const s = (await get('/api/memory/status?sessionId=session-s1')).body
+  check('⑭ 手动整理路由与备用模型可保存', r.code === 200 && r.body.ok === true
+    && c.memoryConsolidateManualProvider === 'p1' && c.memoryConsolidateManualModel === 'model-a'
+    && JSON.stringify(c.auxFallbackRoutes) === JSON.stringify(['p2/model-b', 'bad/no-slash-is-ok-actually']),
+    JSON.stringify({ c, res: r.body }))
+  check('⑭ 状态快照回传手动路由与备用模型', s.consolidate?.manualRoute?.provider === 'p1'
+    && s.auxFallbackRoutes?.[0] === 'p2/model-b', JSON.stringify({ m: s.consolidate?.manualRoute, f: s.auxFallbackRoutes }))
+  await post(configRoute, '/api/memory/config', {
+    memoryConsolidateManualProvider: '', memoryConsolidateManualModel: '', auxFallbackRoutes: [],
+  })
+  const c2 = JSON.parse(readFileSync(join(state, 'control.json'), 'utf8'))
+  check('⑭ 清空手动路由与备用模型', !('memoryConsolidateManualProvider' in c2)
+    && !('memoryConsolidateManualModel' in c2) && !('auxFallbackRoutes' in c2), JSON.stringify(c2))
   writeFileSync(join(state, 'control.json'), JSON.stringify(before), 'utf8')
 }
 

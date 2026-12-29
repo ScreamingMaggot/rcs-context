@@ -68,7 +68,7 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 - 游标 `turnPairThrough:<sid>` 按**轮号**推进，不按事件 seq；同一轮重复触发幂等；编译失败不推进，下一轮用原始前轮兜底。只编主会话真实用户轮，跳过 RCS 注入、compact checkpoint、系统提醒、纯命令轮和子代理内部轮。
 - 旧 40 事件窗口 + insight 抽取仍保留为 `memoryCompileMode: "legacy"`（或 `DSH_MEMORY_COMPILE_MODE=legacy`）用于回滚与旧测试；原始事件镜像暂未删除，轮对编译不依赖它。
 
-**轻 LLM 编译（legacy）**：旧模式仍每轮把新事件编译为 insight 记录；摘要必须自足：写清主语与被说明的属性/数量，不能只写裸值或动作；并跟随原文语言；数字/路径/标识符逐字保留。可在「记忆」面板选择编译模型（如本地 qwen3:4b），留空则跟随会话模型。
+**轻 LLM 编译（legacy）**：旧模式仍每轮把新事件编译为 insight 记录；摘要必须自足：写清主语与被说明的属性/数量，不能只写裸值或动作；并跟随原文语言；数字/路径/标识符逐字保留。可在「记忆」面板从 DSH 已注册的 provider / model 列表选择编译模型（并可另选一个失败时的备用模型），留空则跟随会话模型；RCS 不内置任何本地或第三方模型。
 
 **选序与使用**：目录候选按 `置信度² × 60 天半衰 × (1 + 0.2·log1p(usage))` 排序；`memory_search`/`memory_get` 命中一次 usage+1，`resolved` 不入选。旧的 0.95 约束不会被一批近期边角料挤出目录。
 
@@ -86,7 +86,7 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 
 **文件巡检**：会话首次 pre-step 对当前工作区的文件事实做一次 `stat`：路径消失标 `stale`，仍存在则刷新 `verifiedAt`。幂等、无模型，失败不影响会话。
 
-**文件巡检管家（LLM 巡检，默认关）**：上一条 `store.sweep()` 是确定性全量巡检（会话首步、最多 300 条、发现路径消失立即标 `stale`）；管家只挑「超过 24 小时未核实」的 `file_state`，默认每次最多 10 条，交给轻模型（`memoryJanitorProvider/Model`，缺省沿用自动整理/编译路由）通过 `memory_get / verify_file / apply_operation` 三个工具逐条核对。启用需同时满足记忆层、轻 LLM 与 `"memoryJanitorEnabled": true`（或 `DSH_MEMORY_JANITOR=1`；`=0` 硬关）。间隔默认 30 分钟（`memoryJanitorIntervalMs` 或 `DSH_MEMORY_JANITOR_INTERVAL_MS`，夹在 1 分钟–24 小时）。自动巡检覆盖「有 `lastEventAt`」与「有活跃 `file_state`」两类工作区的并集，历史库缺少活动元数据也能被发现；没有可解析路由的工作区跳过。预算：每次 10 条、最多 6 个模型轮次、单轮最多 24 个工具调用、总超时 180 秒、`maxTokens:1000`（约 1024 token 输出预算）；候选事实段按保守估算（ASCII/4 + 非 ASCII 逐字）超过 400 tokens 时硬降到最旧的 5 条；超预算截断并记 `truncated`。CPU 4B 实测 10 条（10 次 verify + 10 次 apply）约 106 秒；30 秒会在中途超时，因此默认上限按实测放宽。
+**文件巡检管家（LLM 巡检，默认关）**：上一条 `store.sweep()` 是确定性全量巡检（会话首步、最多 300 条、发现路径消失立即标 `stale`）；管家只挑「超过 24 小时未核实」的 `file_state`，默认每次最多 10 条，交给用户在记忆面板从 DSH 已注册模型列表选定的巡检模型（`memoryJanitorProvider/Model`，留空沿用自动整理/编译路由）通过 `memory_get / verify_file / apply_operation` 三个工具逐条核对。启用需同时满足记忆层、轻 LLM 与 `"memoryJanitorEnabled": true`（或 `DSH_MEMORY_JANITOR=1`；`=0` 硬关）。间隔默认 30 分钟（`memoryJanitorIntervalMs` 或 `DSH_MEMORY_JANITOR_INTERVAL_MS`，夹在 1 分钟–24 小时）。自动巡检覆盖「有 `lastEventAt`」与「有活跃 `file_state`」两类工作区的并集，历史库缺少活动元数据也能被发现；没有可解析路由的工作区跳过。预算：每次 10 条、最多 6 个模型轮次、单轮最多 24 个工具调用、总超时 180 秒、`maxTokens:1000`（约 1024 token 输出预算）；候选事实段按保守估算（ASCII/4 + 非 ASCII 逐字）超过 400 tokens 时硬降到最旧的 5 条；超预算截断并记 `truncated`。CPU 4B 实测 10 条（10 次 verify + 10 次 apply）约 106 秒；30 秒会在中途超时，因此默认上限按实测放宽。
 
 模型不可信，写入前由宿主逐条复核：候选外 URI（`not-candidate`）、重复操作（`duplicate`）、非 `file-missing` 的 forget（`bad-reason`）、空路径（`no-path`）一律拒绝；每个 refresh/forget 都重新 `statSync`——文件仍存在才能 refresh，已不存在才能 forget，否则记 `verified-exists / verified-missing`。失败开放：模型、工具或超时失败只落状态，不改任何事实；自动运行失败后冷却 10 分钟。手动「立即巡检」写 `janitor-request/<sid>.json`（2 秒轮询，处理后即删），不受间隔与冷却限制，但受总开关约束；面板设置页可开关、调间隔、立即巡检并查看上次结果（刷新/失效/拒绝数、耗时、模型）。状态与审计都在 `$STATE_DIR/.memory/`：`janitor-inflight/<sid>.json`、`janitor-last/<sid>.json`、`janitor-audit.jsonl`（每次运行一行，最多 20 条 op，只记 uri/result/reason，不写 value 正文；超过 2MB 轮转到 `janitor-audit.1.jsonl`，只保留一份旧文件）。没有候选时不调用模型、也不写 audit，避免空转；巡检与 `sweep()` 一样只做逻辑失效（`stale`），不物理删除。
 
@@ -100,7 +100,7 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 
 **LLM 整理**（`memoryLlmEnabled` 开启时）：空闲 15 分钟后自动检查（默认；`control.json` 的 `memoryConsolidateIdleMs` 可调 1 分钟–24 小时，`memoryConsolidateAuto=false` 或 `DSH_MEMORY_CONSOLIDATE=0` 关闭自动）；「记忆」面板也有「立即整理」。模型只输出操作：`mark_stale / supersede / merge / new`，不能删除。整理在写入前做确定性闸门：证据必须来自本轮事件、reset 或文件探针；重置前的旧事件不得用于新增/刷新事实（防 4B 把已删内容“复活”）；`mark_stale` 只用于“没有替代值的失效”：reset 晚于该事实，或探针说路径不存在；有更晚的矛盾必须走 `supersede`，且必须同时给出**同 key 的 `new`** 承载新值（只有墓碑没有新值的 `supersede` 在解析期即被拒）；替换值的证据必须晚于该事实本身的更新时间，与事实同 key 的旧事件只算历史确认，不再进入模型窗口。`new` 的 grounding 只取它引用的 event/reset/probe 内容，不把当前事实文本放进 haystack（否则摘要可以自我证明）；没有数字/标识符可校验的纯文本摘要还要求与被引用证据有文本重叠。写入的整理事实带 `citations` 与 `validFrom`。复用已有 `constraint/state` key 的新事实强制保留原类型，不能借 `new` 把当前状态降级成 task/history 而从注入面消失。尾部多余括号等常见 JSON 噪声会做括号平衡截断；若一条可用操作都没解析出来，只追加一次小证据集（当前事实 + 最近 20 条事件）修复请求，仍失败则记 `parse-failed`、不推进游标。模型失败或解析失败都进入 10 分钟自动冷却，手动触发不受冷却限制；没有新事件时直接跳过模型。每次整理写 `audit`，并记录失效/取代/合并/新增/未通过校验/约束保护/拒绝计数。
 
-**手动整理模型**：`control.json` 的 `memoryConsolidateManualProvider/Model` 可单独绑定一个强模型（如 `spark / spark-x2.6`），只在「立即整理」时使用；自动整理继续使用会话/编译模型，不会在后台消耗该路由。面板显示「手动模型」以及上次整理的模型、耗时与失败原因。
+**手动整理模型**：`control.json` 的 `memoryConsolidateManualProvider/Model` 可单独绑定一个已在 DSH 注册的模型（在记忆面板「长期事实整理 → 手动整理模型」选择），只在「立即整理」时使用；留空则沿用最近一次成功编译的模型。自动整理继续使用编译/会话路由，不会在后台消耗这个手动模型。面板显示当前路由以及上次整理的模型、耗时与失败原因。
 
 **整理状态可见**：会话状态条在整理期间显示「记忆整理中 Ns · 阶段」（核对文件/收集事件/模型考证/写入结果），完成后 30 秒内显示「记忆已整理 · N」；「记忆」面板显示下次检查倒计时、上次结果与「立即整理」按钮。没有新事件时倒计时会顺延，不会永久停在“即将整理”；孤儿在飞标记 10 分钟后不再显示。手动整理要求「记忆层」与「轻 LLM 编译」同时开启。
 
