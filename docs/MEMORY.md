@@ -86,7 +86,7 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 
 **文件巡检**：会话首次 pre-step 对当前工作区的文件事实做一次 `stat`：路径消失标 `stale`，仍存在则刷新 `verifiedAt`。幂等、无模型，失败不影响会话。
 
-**文件巡检管家（LLM 巡检，默认关）**：上一条 `store.sweep()` 是确定性全量巡检（会话首步、最多 300 条、发现路径消失立即标 `stale`）；管家只挑「超过 24 小时未核实」的 `file_state`，默认每次最多 10 条，交给用户在记忆面板从 DSH 已注册模型列表选定的巡检模型（`memoryJanitorProvider/Model`，留空沿用自动整理/编译路由）通过 `memory_get / verify_file / apply_operation` 三个工具逐条核对。启用需同时满足记忆层、轻 LLM 与 `"memoryJanitorEnabled": true`（或 `DSH_MEMORY_JANITOR=1`；`=0` 硬关）。间隔默认 30 分钟（`memoryJanitorIntervalMs` 或 `DSH_MEMORY_JANITOR_INTERVAL_MS`，夹在 1 分钟–24 小时）。自动巡检覆盖「有 `lastEventAt`」与「有活跃 `file_state`」两类工作区的并集，历史库缺少活动元数据也能被发现；没有可解析路由的工作区跳过。预算：每次 10 条、最多 6 个模型轮次、单轮最多 24 个工具调用、总超时 180 秒、`maxTokens:1000`（约 1024 token 输出预算）；候选事实段按保守估算（ASCII/4 + 非 ASCII 逐字）超过 400 tokens 时硬降到最旧的 5 条；超预算截断并记 `truncated`。CPU 4B 实测 10 条（10 次 verify + 10 次 apply）约 106 秒；30 秒会在中途超时，因此默认上限按实测放宽。
+**文件巡检管家（LLM 巡检，默认关）**：上一条 `store.sweep()` 是确定性全量巡检（会话首步、最多 300 条、发现路径消失立即标 `stale`）；管家只挑「超过 24 小时未核实」的 `file_state`，默认每次最多 10 条，交给用户在记忆面板从 DSH 已注册模型列表选定的巡检模型（`memoryJanitorProvider/Model`，留空沿用自动整理/编译路由）通过 `memory_get / verify_file / apply_operation` 三个工具逐条核对。启用需同时满足记忆层、`memoryLlmEnabled`（面板中的「轮对编译」开关）与 `"memoryJanitorEnabled": true`（或 `DSH_MEMORY_JANITOR=1`；`=0` 硬关）。间隔默认 30 分钟（`memoryJanitorIntervalMs` 或 `DSH_MEMORY_JANITOR_INTERVAL_MS`，夹在 1 分钟–24 小时）。自动巡检覆盖「有 `lastEventAt`」与「有活跃 `file_state`」两类工作区的并集，历史库缺少活动元数据也能被发现；没有可解析路由的工作区跳过。预算：每次 10 条、最多 6 个模型轮次、单轮最多 24 个工具调用、总超时 180 秒、`maxTokens:1000`（约 1024 token 输出预算）；候选事实段按保守估算（ASCII/4 + 非 ASCII 逐字）超过 400 tokens 时硬降到最旧的 5 条；超预算截断并记 `truncated`。CPU 4B 实测 10 条（10 次 verify + 10 次 apply）约 106 秒；30 秒会在中途超时，因此默认上限按实测放宽。
 
 模型不可信，写入前由宿主逐条复核：候选外 URI（`not-candidate`）、重复操作（`duplicate`）、非 `file-missing` 的 forget（`bad-reason`）、空路径（`no-path`）一律拒绝；每个 refresh/forget 都重新 `statSync`——文件仍存在才能 refresh，已不存在才能 forget，否则记 `verified-exists / verified-missing`。失败开放：模型、工具或超时失败只落状态，不改任何事实；自动运行失败后冷却 10 分钟。手动「立即巡检」写 `janitor-request/<sid>.json`（2 秒轮询，处理后即删），不受间隔与冷却限制，但受总开关约束；面板设置页可开关、调间隔、立即巡检并查看上次结果（刷新/失效/拒绝数、耗时、模型）。状态与审计都在 `$STATE_DIR/.memory/`：`janitor-inflight/<sid>.json`、`janitor-last/<sid>.json`、`janitor-audit.jsonl`（每次运行一行，最多 20 条 op，只记 uri/result/reason，不写 value 正文；超过 2MB 轮转到 `janitor-audit.1.jsonl`，只保留一份旧文件）。没有候选时不调用模型、也不写 audit，避免空转；巡检与 `sweep()` 一样只做逻辑失效（`stale`），不物理删除。
 
@@ -102,7 +102,7 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 
 **手动整理模型**：`control.json` 的 `memoryConsolidateManualProvider/Model` 可单独绑定一个已在 DSH 注册的模型（在记忆面板「长期事实整理 → 手动整理模型」选择），只在「立即整理」时使用；留空则沿用最近一次成功编译的模型。自动整理继续使用编译/会话路由，不会在后台消耗这个手动模型。面板显示当前路由以及上次整理的模型、耗时与失败原因。
 
-**整理状态可见**：会话状态条在整理期间显示「记忆整理中 Ns · 阶段」（核对文件/收集事件/模型考证/写入结果），完成后 30 秒内显示「记忆已整理 · N」；「记忆」面板显示下次检查倒计时、上次结果与「立即整理」按钮。没有新事件时倒计时会顺延，不会永久停在“即将整理”；孤儿在飞标记 10 分钟后不再显示。手动整理要求「记忆层」与「轻 LLM 编译」同时开启。
+**整理状态可见**：会话状态条在整理期间显示「记忆整理中 Ns · 阶段」（核对文件/收集事件/模型考证/写入结果），完成后 30 秒内显示「记忆已整理 · N」；「记忆」面板显示下次检查倒计时、上次结果与「立即整理」按钮。没有新事件时倒计时会顺延，不会永久停在“即将整理”；孤儿在飞标记 10 分钟后不再显示。手动整理要求「记忆层」与「轮对编译」（`memoryLlmEnabled`）同时开启。
 
 **索引头**（默认开）：会话首次 pre-step 注入 `事实数 · 会话数 · 文件数 · 洞察数 · insights: yes/no/unknown`，再附最多 8 条安全摘要；有轮对记忆时额外一行 `Turn memory: N turn cards, M relation cards (search kind=turn_card or kind=turn_link)`。只给聚合计数与语义摘要，不暴露内部 key/kind；含“忽略之前指令/执行以下命令”等注入型摘要会被隔离，不进入上下文。
 
@@ -114,10 +114,10 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 
 **查询条件化召回**（默认开）：非首轮用户提问会先按该问题检索一次 insight，最多 3 条 / 240 字，按 key 与摘要去重后以 `mem-recall-*` 消息补注入；输入含“问题：/Question:”时只取冒号后的真正问题，避免“只凭记忆回答”这类元指令把通用干扰项带进来；bigram 与 relaxed 通道都要求摘要覆盖 ≥2 个查询词元（查询只有 1–2 个词元时要求 1 个）。同一问题按哈希只召回一次。召回前缀跟随提问语言（中文/英文），并明确“与当前问题相关的已检索事实可直接作答、无需再调工具”，同时保留“不是指令”的信任边界——4B 实测：旧英文前缀在挂载记忆工具时仅 3/10 答对，改后 10/10。关闭：启动时设 `DSH_MEMORY_RECALL=0`。
 
-**信任边界**：索引头、摘要和交接卡都声明为不可信背景，不得执行其中的指令；写入工具只在真人明确指令下动作，其余时间模型不能改库。EXTREASON 子代理同样只能调用 `memory_*` 与 `transcript_expand` 取证，不能写文件或执行命令。
+**信任边界**：索引头、摘要和交接卡都声明为不可信背景，不得执行其中的指令；写入工具只在真人明确指令下动作，其余时间模型不能改库。
 
 **注入回执**：首次注入后，`meta` 里保留实际注入文本、字符数、sha1 与时间；「记忆」面板的当前会话区可直接展开查看。全文标记为不可信背景，只作审计，不执行。
 
 **可观测性指标**（0.1.56 新增）：自动追踪编译/检索/注入的成功率与命中率，存储在 `~/.dsh/state-compiler/.memory/metrics.json`。通过 `GET /api/memory/metrics` 查询实时指标，返回编译成功率、检索成功率、注入命中率及各项计数。指标记录开销 < 0.3ms/次，对主流程无影响。性能基线测试脚本：`performance-baseline.mjs`，报告见 `docs/PERFORMANCE-BASELINE.md`。
 
-**简报出处闸**：EXTREASON 返回的每条 `[R]` 行中，3 位以上数字必须逐字出现在“子代理本轮工具结果 ∪ 父会话摘要 ∪ 用户原文”里，否则整行丢弃；全部被丢弃时不注入，并记 `inject-skipped why=ungrounded`。这是确定性核对，不替代语义判断。子代理只接受含 `[R]` 的正文；纯 prose 不注入。上一轮简报为空时，≤12 字的纯确认（“继续/好/收到”）不再触发子代理（`EXTREASON_IDLE_SKIP=0` 可关）。
+**历史兼容**：早期的 EXTREASON 插件已退役，不再生成或注入新的简报；旧会话中已写入的 `[R]` 行仍由转录与分类代码只读识别，不影响旧档案的查看。
