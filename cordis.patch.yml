@@ -10,9 +10,6 @@
     - id: logcompiler
       name: './web/logcompiler.mjs'
 - insert:
-    - id: extreason
-      name: './web/extreason.mjs'
-- insert:
     - id: memory
       name: './web/memory.mjs'
 - insert:

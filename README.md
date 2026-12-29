@@ -1,4 +1,4 @@
-# RCS — 上下文折叠 · 外置推理 · 转录日志 · 外部记忆
+# RCS — 上下文折叠 · 转录日志 · 外部记忆
 
 [![dshfind](https://dshfind.com/api/badge/ScreamingMaggot/rcs-context?lang=zh)](https://dshfind.com/zh/plugins/ScreamingMaggot/rcs-context?ref=badge)
 
@@ -14,7 +14,7 @@
 2. **宿主原生压缩反复触发** —— 每次都要把整段对话交给主模型重新总结，**贵**，而且**不可逆**：细节一旦被总结就找不回来；
 3. **记忆无处安放** —— 上个会话的结论、约束、文件位置，下个会话要从零再说一遍。
 
-RCS 用三件事同时处理它们：**折叠**（省窗口）、**外置推理**（省主模型轮次）、**外部记忆**（跨会话）。四个插件可独立启停，互不依赖。
+RCS 用三件事同时处理它们：**折叠**（省窗口）、**转录**（留证据）、**外部记忆**（跨会话）。三个插件可独立启停，互不依赖。
 
 ## 实测：1M 窗口，约 4.4M 等效上下文
 
@@ -46,12 +46,11 @@ RCS 用三件事同时处理它们：**折叠**（省窗口）、**外置推理*
 
 可自行复算驻留与上下文占用：`node tools/session-econ.mjs --dsh-home "$DSH_HOME" --mode single`（读本机会话档案，不上传任何数据）。三个脚本随 npm 包一起发布，装在 `<profile>/node_modules/rcs-context/tools/` 下，只依赖 Node 内置模块。
 
-## 四个插件
+## 三个插件
 
 | 插件 | 作用 | 默认 | 解决的问题 |
 |---|---|---|---|
 | **CONTEXTinjector** | 工具结果无损折叠（结构化短行 + 值保真）、可选旧轮工具组整理 | 关（按会话启用） | 窗口被工具日志吃满 |
-| **EXTREASON** | 只读子代理先核实（记忆/转录/文件/网页），主模型再动手 | 开 | 主模型空转、返工 |
 | **LOGcompiler** | 转录日志，完整记录会话事件流 | 开 | 事后复盘与证据回溯 |
 | **memory.mjs** | 外部记忆：SQLite + 中文检索 + 分层加载 + 生命周期 + 受控写入 | 关 | 跨会话失忆、重复交代 |
 
@@ -156,7 +155,7 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 
 | DSH 版本 | 状态 |
 |---|---|
-| 0.4.0-rc.1 | ✅ 已在隔离 lab 实测（克隆当前生产 profile，真实默认 `cherry-subscription` 模型）：启动/插件装载、turn-end 折叠、Tgroup v2 应用（12 成员）、原生 `/compact` → 旧卷封存 seq=100/新卷续折、`transcript_expand` group 分页（8/12 成员 12,000 字）；extreason 深层/记忆未重测 |
+| 0.4.0-rc.1 | ✅ 已在隔离 lab 实测（克隆当前生产 profile，真实默认 `cherry-subscription` 模型）：启动/插件装载、turn-end 折叠、Tgroup v2 应用（12 成员）、原生 `/compact` → 旧卷封存 seq=100/新卷续折、`transcript_expand` group 分页（8/12 成员 12,000 字）；记忆未重测 |
 | 0.4.0-alpha.1 | ✅ 已验证（隔离 lab + 生产升级；真实 `opencode-go` 模型下折叠、Tgroup v2、`transcript_expand`、原生 `/compact` 封存旧卷 → 新卷续折） |
 | 0.3.0-rc.1 | ✅ 已验证（live 实例四插件装载、真实 `turn-end` 折叠 `[A] 7/7`、`compaction/start→summary→end` 18/18/18 闭合、`transcript_expand` 展开正常） |
 | 0.2.2-rc.2 | 🟡 静态差异比对通过（runtime 待验） |
@@ -181,25 +180,26 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 - **兼容范围不变**：`>=0.4.0-alpha.1 <0.5.0-0` 已覆盖 `0.4.0-rc.1`，无需放宽或版本豁免；v1.10.92 相对 v1.10.91 仅版本声明与实测记录，未改折叠逻辑。
 - **已实测（隔离 lab 克隆当前生产 profile，真实默认 `cherry-subscription/deepseek-v4.1-flash`）**：rc.1 启动无失败；真实模型 5 轮对话、turn-end 折叠 4 轮；预算 2,500 B 下冷降级 12 条 `[T]` 行（18,892→5,843 B）；`[Tgroup]` v2 应用（12 成员、一次模型调用 8,693+156 tokens、再省 2,373 B）；原生 `/compact` 成功 → 封存 v1（5,199 B，轮次 1–4，边界 seq=100/summary）→ 新卷继承轮次、round 5 续折；`transcript_expand {"group":…}` 实调返回 `members=8 chars=12000 totalMembers=12 (more pages)`；注入面板在 rc.1 正常渲染。
 - **差异核对**：`dsh-compaction-basic` 的默认压力阈值由 alpha.1 的 0.8 调为 0.9、headroom 32768，并新增摘要输出空间校验；本插件不设置这些键，沿用默认。`dsh-session`、`dsh-app-boot`、`dsh-tools` 核心文件与 alpha.1 逐字节相同。
-- **仍未验证**：extreason 深层功能（按用户要求暂缓）、记忆插件实跑、rc.1 新子代理配置、自动压力压缩的完整重启闭环。
+- **仍未验证**：记忆插件实跑、自动压力压缩的完整重启闭环。
+- **EXTREASON 已退役并移除**（2026-12-29，RCS package 0.1.54 / manifest 0.1.98）：旧插件最后一次成功注入简报是 2026-10-27（本机时间）；2026-12 的 23 次激活全部失败（`Cannot read properties of undefined (reading 'id')`；`listChildren is not a function`）。DSH 0.4 的子代理 seam 只接受顶层 `prompt`/`parent`，旧代码仍包在 `request` 里；当前生产默认推理档为 `low`，EXTREASON 本来就不会激活。它每轮仍同步记录每个会话事件（本机账本已 54 MB），因此直接移除插件、bundle/安装器入口和状态账本；历史会话中的 `[R]` 行仍由转录/分型代码只读识别，不破坏旧档案。
 
 ### DSH 0.4.0-alpha.1 预览边界（2026-12-24）
 
 - **已验证（隔离 lab，未切换生产）**：`engines.dsh` 增补 `>=0.4.0-alpha.1 <0.5.0-0` 后标准 `dsh plugin add` 可安装；真实付费模型下 12 路 `read` 折叠、`[Tgroup]` v2 生成 + `transcript_expand` 实调、原生 `/compact`（opencode-go 总结）→ 旧卷封存 `v1` → 新卷续号并再次应用 Tgroup、索引读取通过。
 - **0.4 适配改动**：仅在 DSH 0.4.x 折叠时保留**最后一条普通 assistant 回复**在表面（不保留带 tool-call 块的回复），下一折补录恰好一次；否则表面只剩 `[system, compact-checkpoint]`，0.4 原生的 `/compact` 返回 `No compactable history yet.`、自动压力压缩也找不到可压区间。`DSH_CONTEXTINJECTOR_ALPHA_TAIL=0/1` 可强制关/开（默认按宿主版本判断；单测无真实启动器时保持旧行为）。
 - **重启恢复**：重启后 seed 以保留尾条之后的 seq 下限续折；若重启后的首个事件就是原生压缩（早于任何轮末折叠），从 `last-fold` 快照恢复并封存旧卷，已封存哈希不重复封存。
-- **尚未验证**：extreason 在新版子代理配置上的行为（暂缓）；完整生产 profile 迁移（0.4 已移除 `workflow`/`cua-bundle` 等旧包，生产自定义 profile 不能原样复制）；真实 0.4 宿主上重启即遇自动压缩的端到端路径（仅单测模拟）；自动压力压缩的完整额度；记忆插件实跑；0.4 新原生压缩的 `retainTail/quote*` 全参数组合。
-- 生产于 2026-12-25 升级到 DSH 0.4.0-alpha.1 + RCS v1.10.91；2026-12-29 进一步升级到 0.4.0-rc.1 + v1.10.92（见上）。
+- **尚未验证**：完整生产 profile 迁移（0.4 已移除 `workflow`/`cua-bundle` 等旧包，生产自定义 profile 不能原样复制）；真实 0.4 宿主上重启即遇自动压缩的端到端路径（仅单测模拟）；自动压力压缩的完整额度；记忆插件实跑；0.4 新原生压缩的 `retainTail/quote*` 全参数组合。
+- 生产于 2026-12-25 升级到 DSH 0.4.0-alpha.1 + RCS v1.10.91；2026-12-29 进一步升级到 0.4.0-rc.1 + v1.10.92，并退役 EXTREASON（package 0.1.54 / manifest 0.1.98；CONTEXTinjector 逻辑不变）。
 同一份代码内含多代兼容层（0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.7 / 0.1.5），无需按宿主版本换分支。
 
 ## 目录结构
 
 ```
-web/                      插件本体（折叠 / 转录 / 外置推理 / 记忆）
+web/                      插件本体（折叠 / 转录 / 记忆）
 condense/                 共享压缩器与分型
 toolfold/                 结构化工具折叠（A 档）
 contextinjector-webui/    WebUI 面板（注入 / 记忆两 tab）
-tests/                    回归测试（96 个测试文件；node --test tests/*.test.mjs）
+tests/                    回归测试（97 个测试文件；node tests/run-all.mjs）
 tools/                    辅助脚本（会话经济性复算 session-econ.mjs、成本标定、提示面测量）
 docs/                     机制说明、性能基线、面板差距
 install.ps1 uninstall.ps1 install.cmd   安装与卸载
