@@ -2208,12 +2208,18 @@ window.__ModuleLoader__.load({
 			if (mi) {
 				var msec = secOf(mi);
 				chips.push(e("span", { key: "m", className: "ci-foldchip", "data-ci-foldchip": "memory",
-					title: "轻 LLM 正在把本轮新事件编译为记忆" + (msec != null ? "（已 " + msec + "s）" : "") + "；完成后写入 memory.sqlite" },
+					title: "轻 LLM 正在编译相邻两轮记忆" + (msec != null ? "（已 " + msec + "s）" : "") + "；完成后写入 memory.sqlite" },
 					e("span", { className: "ci-pulse" }), "记忆编译中"));
 			} else if (memRecent) {
-				chips.push(e("span", { key: "m", className: "ci-foldchip ci-foldchip-done", "data-ci-foldchip": "memory-done",
-					title: "最近一次记忆编译：+" + (ml.insights || 0) + " 条洞察" + (ml.through != null ? "，至 seq " + ml.through : "") + (ml.model ? " · " + ml.model : "") },
-					"记忆 +" + (ml.insights || 0)));
+				if (ml.kind === "turn-pair") {
+					chips.push(e("span", { key: "m", className: "ci-foldchip ci-foldchip-done", "data-ci-foldchip": "memory-done",
+						title: "最近一次轮对记忆：轮 " + (ml.prevTurn != null ? ml.prevTurn + "→" : "") + (ml.turn != null ? ml.turn : "?") + " · " + (ml.relation || "?") + " · " + (ml.changes || 0) + " 项变化" + (ml.model ? " · " + ml.model : "") },
+						"记忆 轮" + (ml.turn != null ? ml.turn : "?")));
+				} else {
+					chips.push(e("span", { key: "m", className: "ci-foldchip ci-foldchip-done", "data-ci-foldchip": "memory-done",
+						title: "最近一次记忆编译：+" + (ml.insights || 0) + " 条洞察" + (ml.through != null ? "，至 seq " + ml.through : "") + (ml.model ? " · " + ml.model : "") },
+						"记忆 +" + (ml.insights || 0)));
+				}
 			}
 			return e("span", { className: "ci-foldchips", role: "status", "aria-live": "polite" }, chips);
 		}

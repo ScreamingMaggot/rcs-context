@@ -1029,8 +1029,13 @@ function readMemoryLast(sid) {
   return {
     t: Number.isFinite(Number(m.t)) ? Number(m.t) : null,
     ok: m.ok === true,
+    kind: typeof m.kind === 'string' ? m.kind : 'legacy',
     insights: Number.isFinite(Number(m.insights)) ? Number(m.insights) : 0,
     through: Number.isFinite(Number(m.through)) ? Number(m.through) : null,
+    turn: Number.isFinite(Number(m.turn)) ? Number(m.turn) : null,
+    prevTurn: Number.isFinite(Number(m.prevTurn)) ? Number(m.prevTurn) : null,
+    relation: typeof m.relation === 'string' ? m.relation : null,
+    changes: Number.isFinite(Number(m.changes)) ? Number(m.changes) : null,
     model: typeof m.model === 'string' ? m.model : null,
     reason: typeof m.reason === 'string' ? m.reason : null,
   }

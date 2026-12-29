@@ -137,13 +137,14 @@ Tgroup 触发时使用**会话自己的模型路由**，因此该路由需要支
 
 ## 外部记忆
 
-开启：`control.json` 写 `"memoryEnabled": true`（可再开 `"memoryLlmEnabled": true` 让轻模型把事件编译成事实），重启后看「记忆」tab。
+开启：`control.json` 写 `"memoryEnabled": true`（可再开 `"memoryLlmEnabled": true` 让轻模型按相邻两轮编译轮卡与关系卡），重启后看「记忆」tab。
 
 给模型的工具：`memory_catalog` / `memory_search` / `memory_get` / `memory_ls`（只读）、`memory_remember` / `memory_forget` / `memory_correct`（受控写入）。
 
 亮点一句话版：
 
 - **`rcs://` 寻址**：记忆像文件系统一样浏览，先看目录再取正文；
+- **轮对编译（默认）**：每轮结束只取前一轮卡片 + 当前轮紧凑视图，产出 `turn_card`（这一轮发生了什么）与 `turn_link`（与前一轮的关系、变化、未决）；不再把 40 条事件窗口或 20 条全局 insight 塞进同一次编译；旧 `memoryCompileMode: "legacy"` 可回滚；
 - **L0/L1/L2 分层**：目录只带 ≤50 字摘要，需要细节才升级读取，700 字预算能塞 8 条事实；
 - **中文检索**：trigram 精确子串 + 2-gram bm25，自然问句也能命中（真实语料 recall@5 17/24 → 23/24）；
 - **事实有生命周期**：`state / constraint / task / history`，冲突不露面，删除后不再复述被删内容；

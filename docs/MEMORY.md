@@ -11,7 +11,7 @@
 
 **工具**（前四个只读，后三个受控写入）：
 - `memory_catalog` — 查看记录种类/键
-- `memory_search` — 按文本/键/种类检索；可传 `uri` 把检索限定在一个 `rcs://` 目录（rootdir/kinddir/record），kind 目录为空时默认扩大到同一 root 一次并回传 `widenedFrom/scopeFallback/attempts`，`fallback=false` 则严格留在目录内；中文双索引：≥3 字先走 trigram 精确子串，自然问句与两字词走 2-gram + bm25（摘要/标题列权重 30×，正文 1×，完整 value 去重后只进正文列）；多词先 AND，唯一命中直接返回，多条命中用 bigram 分数重排；功能 bigram（能用/用来/什么/怎么等）不计入证据，最强候选只命中 1 个词元时不硬凑，查询点名了索引里不存在的 ASCII 标识符（代号/版本/函数名）时返回空；候选在可见性/状态过滤后再截断，结果按“已编译 insight 优先、再相关度、再时间”排序；insight 结果带 L0 `abstract` 与 `layers:{l0,l1,l2}` 元数据，内部 overview/layer_of/layer_ver 不外泄；`scope=session` 查空时按 `project` 重查一次并返回 `widenedScope:true`
+- `memory_search` — 按文本/键/种类检索；可传 `uri` 把检索限定在一个 `rcs://` 目录（rootdir/kinddir/record），kind 目录为空时默认扩大到同一 root 一次并回传 `widenedFrom/scopeFallback/attempts`，`fallback=false` 则严格留在目录内；中文双索引：≥3 字先走 trigram 精确子串，自然问句与两字词走 2-gram + bm25（摘要/标题列权重 30×，正文 1×，完整 value 去重后只进正文列）；多词先 AND，唯一命中直接返回，多条命中用 bigram 分数重排；功能 bigram（能用/用来/什么/怎么等）不计入证据，最强候选只命中 1 个词元时不硬凑，查询点名了索引里不存在的 ASCII 标识符（代号/版本/函数名）时返回空；候选在可见性/状态过滤后再截断，结果按“已编译 insight / 轮关系优先、再相关度、再时间”排序；insight 结果带 L0 `abstract` 与 `layers:{l0,l1,l2}` 元数据，内部 overview/layer_of/layer_ver 不外泄；`scope=session` 查空时按 `project` 重查一次并返回 `widenedScope:true`；轮对记忆用 `kind=turn_card` 或 `kind=turn_link` 检索
 - `memory_get` — 取单条记录：`kind+key`、`rowid` 或 `uri`；`layer=auto|l0|l1|l2` 分层读取（l0/l1 只回 `view` + 定位元数据，不带 `value`；`includeRaw=true` 自动升级到 l2 并回解原文）
 - `memory_ls` — 以 `rcs://` URI 浏览记忆：默认直达当前工作区，支持 kind 目录分页、tree、字节预算与信任标记；叶子与目录条目带 L0 摘要和 `layers` 元数据，见下节
 - `memory_remember` — 用户要求记住时可用（`记住/记一下/更新到记忆/写进记忆/别忘了/remember…`，措辞不限，事实在前或在后都认），也允许主模型自行判断“值得长期保存”时写入；唯一的硬要求是这条事实能在本会话用户原话里找到支撑（逐字或转述皆可，只有 `need-user-grounding` 才拒）。置信度分档：明说且逐字 0.95、明说但转述 0.90、模型自主判断 0.80（`origin=model_directive`）；4–500 字，注入型内容拒收、凭据脱敏
@@ -59,13 +59,22 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 
 **存储同步优化（Phase 5.0）**：每个连接显式 `synchronous=NORMAL`、`cache_size=-65536`、`busy_timeout=5000`（`SCHEMA` 里的 PRAGMA 只在建库那次生效，重开必须重设）。`ingest` 在没有外层事务时自己包一层（一次事件 = 一次提交，重复事件不写；中途失败整条回滚）。补课 `ingestSession` 每 50 条一个事务，插件钩子用 `ingestSessionAsync` 每 25 条 `setImmediate` 让出事件循环，补课期间到达的事件先缓冲、完成后按序处理。状态轮询把 5 条 `COUNT(*)` 合成一次 `GROUP BY kind,status`，并新增 `records(status,updated_ts)` 与 `(kind,status,updated_ts)` 覆盖索引（`meta.schemaIndexV=1` 幂等建一次）。本地演练：单条 ingest p50 9.3→5.4ms、p95 6.8ms；10k 状态聚合 28.4→1.4ms；200 事件补课 95.6→31.3ms，异步分片最大 tick 间隔 9.1ms。仍为同步实现，不引入 worker；跨阈值方案见 `work/phase-prep-20261025/phase5-storage/PLAN.md`。
 
-**轻 LLM 编译**（可选）：`"memoryLlmEnabled": true`，每轮结束把新事件编译为 insight 记录。摘要必须自足：写清主语与被说明的属性/数量，不能只写裸值或动作；并跟随原文语言；数字/路径/标识符逐字保留。可在「记忆」面板选择编译模型（如本地 qwen3:4b），留空则跟随会话模型。
+**轮对编译（默认，memory v0.10）**：`"memoryLlmEnabled": true` 后，每个 `turn/end` 只编译**相邻两个完整轮次**——前一轮的 `turn_card` + 当前轮紧凑视图（真实用户话、助手结论、最多 6 个关键工具动作；工具正文截到 160 字）。一次调用只产出：
+
+- `turn_card`（kind=`turn_card`）：这一轮发生了什么。字段 `intent / actions / outcome / open / evidence / startedAt / endedAt`；首轮 `relation=start`。
+- `turn_link`（kind=`turn_link`）：当前轮与前一轮的关系。`relation` 为 `start|continues|completes|corrects|supersedes|retries|reverts|confirms|unrelated`；另带 `reason / changes / open / evidence`，`changes` 只记 `decision|constraint|state|task`。
+- 提示里**只给前一轮卡片和当前轮**，不再带 20 条全局 insight；不再每轮自动提炼 4 条长期事实。`changes` 留在关系卡中，需要长期事实时仍走 `memory_remember` / 手动整理。
+- 轮卡与关系卡默认写到工作区作用域（无工作区时写会话作用域），可用 `memory_search(kind="turn_card"|"turn_link")`、`memory_get`、`memory_ls` 检索；索引头会显示 `Turn memory: N turn cards, M relation cards`。
+- 游标 `turnPairThrough:<sid>` 按**轮号**推进，不按事件 seq；同一轮重复触发幂等；编译失败不推进，下一轮用原始前轮兜底。只编主会话真实用户轮，跳过 RCS 注入、compact checkpoint、系统提醒、纯命令轮和子代理内部轮。
+- 旧 40 事件窗口 + insight 抽取仍保留为 `memoryCompileMode: "legacy"`（或 `DSH_MEMORY_COMPILE_MODE=legacy`）用于回滚与旧测试；原始事件镜像暂未删除，轮对编译不依赖它。
+
+**轻 LLM 编译（legacy）**：旧模式仍每轮把新事件编译为 insight 记录；摘要必须自足：写清主语与被说明的属性/数量，不能只写裸值或动作；并跟随原文语言；数字/路径/标识符逐字保留。可在「记忆」面板选择编译模型（如本地 qwen3:4b），留空则跟随会话模型。
 
 **选序与使用**：目录候选按 `置信度² × 60 天半衰 × (1 + 0.2·log1p(usage))` 排序；`memory_search`/`memory_get` 命中一次 usage+1，`resolved` 不入选。旧的 0.95 约束不会被一批近期边角料挤出目录。
 
-**编译校验**：≥3 位数字与含字母+数字的长标识符必须逐字出现在原文/现存摘要；1–2 位数字只在端口/行号/版本/时长/次数等槽位内硬校验（抄错即丢弃），无槽位短数字只计入 `smallUnchecked` 指标。没有数字/标识符可校验的纯文本摘要还必须与候选原文共享文本二元组，否则丢弃——防止提示词里的示例句或模型自造的“约束”原样落库。
+**编译校验**：legacy 的 insight 仍执行原 grounding 规则（≥3 位数字/含字母数字标识符逐字出现，1–2 位数字按端口/行号/版本/时长/次数槽位校验，纯文本需与候选原文共享二元组）。轮对编译对 `intent/outcome/reason/open/actions` 同样做数字、标识符与注入型文本检查；`changes` 额外要求与输入有文本二元组支撑，防止模型自造“决定/约束”。
 
-**编译与折叠串行**：编译调用模型前先等本会话折叠落定（先让 400ms 防抖的轮末折叠登记标记，最多等 30s）；仍在飞则本轮放弃、不推进 `llmThrough`，下一轮再编；陈旧标记 120s 后不再阻塞。
+**编译与折叠串行**：编译调用模型前先等本会话折叠落定（先让 400ms 防抖的轮末折叠登记标记，最多等 30s）；仍在飞则本轮放弃、不推进游标，下一轮再编；陈旧标记 120s 后不再阻塞。轮对模式使用 `turnPairThrough`，legacy 仍用 `llmThrough`。
 
 **阻塞 join 回归**（0.1.56 新增）：`agent/pre-step` 必须等待折叠完成（带 3s 超时闸）再放行请求，保证每轮都吃到压缩增益。旧实现（v1.10.53）曾改为非阻塞 join，导致用户开启压缩但新消息不等压缩完成就发出，本轮无法享受压缩收益。现改回 `await joinFoldInFlight()`，超时后继续放行但不取消后台任务。
 
@@ -95,7 +104,7 @@ Phase 0 完成寻址与目录浏览；Phase 2 完成目录内检索。Phase 3–
 
 **整理状态可见**：会话状态条在整理期间显示「记忆整理中 Ns · 阶段」（核对文件/收集事件/模型考证/写入结果），完成后 30 秒内显示「记忆已整理 · N」；「记忆」面板显示下次检查倒计时、上次结果与「立即整理」按钮。没有新事件时倒计时会顺延，不会永久停在“即将整理”；孤儿在飞标记 10 分钟后不再显示。手动整理要求「记忆层」与「轻 LLM 编译」同时开启。
 
-**索引头**（默认开）：会话首次 pre-step 注入 `事实数 · 会话数 · 文件数 · 洞察数 · insights: yes/no/unknown`，再附最多 8 条安全摘要。只给聚合计数与语义摘要，不暴露内部 key/kind；含“忽略之前指令/执行以下命令”等注入型摘要会被隔离，不进入上下文。
+**索引头**（默认开）：会话首次 pre-step 注入 `事实数 · 会话数 · 文件数 · 洞察数 · insights: yes/no/unknown`，再附最多 8 条安全摘要；有轮对记忆时额外一行 `Turn memory: N turn cards, M relation cards (search kind=turn_card or kind=turn_link)`。只给聚合计数与语义摘要，不暴露内部 key/kind；含“忽略之前指令/执行以下命令”等注入型摘要会被隔离，不进入上下文。
 
 **会话交接**（默认开）：`turn/end` 生成 `$STATE_DIR/memory/handover/<sid>.json|.md`，包含最后用户轮、最后助手结论、未解决错误、已知事实与最近文件，全部带 seq 指针。同工作区的新会话首次 pre-step 注入一张 ≤500 字卡片；生成它的会话不会回灌自己，卡片 7 天后过期。卡片末尾的 `Details:` 行提示 `memory_search` 与 `memory_get(includeRaw=true)`，并说明两者都接受 seq/rowid。关闭：记忆面板的「会话交接」开关、`control.json` 写 `"memoryHandoff": false`，或启动时设 `DSH_MEMORY_HANDOFF=0`。
 
